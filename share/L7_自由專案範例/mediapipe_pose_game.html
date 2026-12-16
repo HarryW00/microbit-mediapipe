@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MediaPipe Pose - 運動遊戲</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, sans-serif;
+    }
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+    video, canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    /* 鏡像顯示（通常手機/網頁攝影機習慣） */
+    video, canvas {
+      transform: scaleX(-1);
+    }
+    #score {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: #fff;
+      font-size: 48px;
+      z-index: 10;
+      text-shadow: 2px 2px 4px #000;
+    }
+  </style>
+
+  <!-- MediaPipe 必要 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="score">分數: 0</div>
+  </div>
+
+  <script>
+    // ==================== 基本設定 ====================
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const scoreElement = document.getElementById('score');
+
+    // 遊戲變數
+    let score = 0;
+    let circles = []; // 圓圈陣列，每個圓圈有 x, y, radius, color
+
+    // 生成隨機圓圈
+    function generateRandomCircles() {
+      circles = [];
+      const chance = Math.random();
+      let numCircles = 1;
+      let color = '#00ff00'; // 綠色
+
+      if (chance < 1/6) {
+        numCircles = 2;
+        color = '#ffff00'; // 黃色
+      }
+
+      for (let i = 0; i < numCircles; i++) {
+        const circle = {
+          x: Math.random() * canvasElement.width,
+          y: Math.random() * canvasElement.height,
+          radius: 30 + Math.random() * 50, // 半徑在30~80之間隨機
+          color: color
+        };
+        circles.push(circle);
+      }
+    }
+
+    // 初始生成圓圈
+    generateRandomCircles();
+
+    // ==================== MediaPipe Pose 初始化 ====================
+    const pose = new Pose({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+    });
+
+    pose.setOptions({
+      modelComplexity    : 1,          // 0=輕量, 1=平衡, 2=精準
+      smoothLandmarks    : true,
+      enableSegmentation : false,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // ==================== 主要處理函式 ====================
+    pose.onResults((results) => {
+      // 同步畫布尺寸
+      canvasElement.width = videoElement.videoWidth;
+      canvasElement.height = videoElement.videoHeight;
+
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      if (results.poseLandmarks) {
+        // 畫骨架連線
+        drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS,
+          {color: '#00ff00', lineWidth: 4});
+
+        // 畫關鍵點
+        drawLandmarks(canvasCtx, results.poseLandmarks,
+          {color: '#ff0000', fillColor: '#ff000044', lineWidth: 2, radius: 4});
+
+        // 獲取整隻手和腳的關鍵點（鏡像後座標已正確）
+        const landmarks = results.poseLandmarks;
+        const limbIndices = [20, 22, 18, 16, 21, 15, 19, 17, 28, 32, 30, 29, 27, 31];
+        const limbs = limbIndices.map(index => landmarks[index]);
+
+        // 畫圓圈
+        circles.forEach(circle => {
+          canvasCtx.beginPath();
+          canvasCtx.arc(circle.x, circle.y, circle.radius, 0, 2 * Math.PI);
+          canvasCtx.fillStyle = circle.color;
+          canvasCtx.fill();
+          canvasCtx.strokeStyle = '#ffffff';
+          canvasCtx.lineWidth = 2;
+          canvasCtx.stroke();
+        });
+
+        // 檢查碰撞
+        let touchedCircles = new Set(); // 追蹤被觸碰的圓圈索引
+
+        for (let i = 0; i < limbs.length; i++) {
+          const limb = limbs[i];
+          if (limb && limb.visibility > 0.5) { // 只檢查可見度高的點
+            const limbX = limb.x * canvasElement.width;
+            const limbY = limb.y * canvasElement.height;
+
+            circles.forEach((circle, circleIndex) => {
+              const distance = Math.sqrt(
+                Math.pow(limbX - circle.x, 2) + Math.pow(limbY - circle.y, 2)
+              );
+              if (distance < circle.radius + 10) { // +10 作為緩衝
+                touchedCircles.add(circleIndex);
+              }
+            });
+          }
+        }
+
+        // 判斷是否得分
+        let shouldScore = false;
+        if (circles.length === 1) {
+          if (touchedCircles.size > 0) {
+            shouldScore = true;
+          }
+        } else if (circles.length === 2) {
+          if (touchedCircles.size === 2) { // 需要兩個圓圈都被觸碰
+            shouldScore = true;
+          }
+        }
+
+        if (shouldScore) {
+          score++;
+          scoreElement.textContent = `分數: ${score}`;
+          generateRandomCircles(); // 重新生成圓圈
+        }
+      }
+
+      canvasCtx.restore();
+    });
+
+    // ==================== 啟動攝影機 ====================
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await pose.send({image: videoElement});
+      },
+      width: 1280,
+      height: 720
+    });
+
+    camera.start().catch(err => {
+      console.error("無法開啟攝影機", err);
+      alert("無法開啟攝影機，請檢查權限");
+    });
+
+  </script>
+</body>
+</html>

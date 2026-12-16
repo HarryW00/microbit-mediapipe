@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR 手勢畫畫網站</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* 基礎重置，確保畫布佔滿全螢幕且不出現捲軸 */
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #f8f9fa;
+            font-family: sans-serif;
+        }
+
+        /* 畫布共用設定：全螢幕、絕對定位、並進行水平翻轉（鏡像） */
+        .fullscreen-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            transform: scaleX(-1); /* 關鍵：讓畫布產生照鏡子的效果 */
+        }
+
+        /* 底層畫布：專門用來留下畫畫與擦除的痕跡 */
+        #draw-canvas {
+            z-index: 1;
+        }
+
+        /* 頂層畫布：專門用來即時繪製半透明骨架與指尖提示點 */
+        #ui-canvas {
+            z-index: 2;
+            pointer-events: none; /* 避免干擾點擊 */
+        }
+
+        /* 右上角 Webcam 原始影像 (縮小並鏡像) */
+        #webcam {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 240px;
+            border: 3px solid #ccc;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            transform: scaleX(-1);
+            z-index: 10;
+            background-color: #000;
+        }
+
+        /* 左上角 藍牙控制面板與狀態提示 */
+        .panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border: 1px solid #ccc;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            max-width: 300px;
+        }
+
+        .panel h3 { margin-top: 0; font-size: 1.2rem; }
+        
+        #uBit-status { padding: 10px; margin: 10px 0; border-radius: 4px; font-size: 0.9em; font-weight: bold; }
+        .status-default { background: #f0f0f0; color: #666; }
+        .status-success { background: #e6ffed; color: #28A745; border: 1px solid #28A745; }
+        .status-error   { background: #ffe6e6; color: #DC3545; border: 1px solid #DC3545; }
+        
+        #mode-display { padding: 10px; border-radius: 4px; background: #e3f2fd; color: #0d47a1; border: 1px solid #0d47a1; font-weight: bold; font-size: 1.1em; text-align: center; }
+        
+        button { padding: 10px 15px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; width: 100%; font-size: 1rem; }
+        button:hover { background: #0056b3; }
+        button:disabled { background: #ccc; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <canvas id="draw-canvas" class="fullscreen-canvas"></canvas>
+    
+    <canvas id="ui-canvas" class="fullscreen-canvas"></canvas>
+
+    <video id="webcam" autoplay playsinline></video>
+
+    <div class="panel">
+        <h3>AR 畫畫控制面板</h3>
+        <button id="btn-connect">連接 micro:bit (藍牙)</button>
+        <div id="uBit-status" class="status-default">狀態：等待連接...</div>
+        <div id="mode-display">當前模式：FLOAT (懸浮)</div>
+    </div>
+
+<script>
+    // =========================================================================
+    // 系統狀態與全域變數
+    // =========================================================================
+    let currentMode = "float"; // 初始模式為 float
+    let lastDrawPoint = null;  // 記錄上一個畫筆位置，用於繪製連續線條
+
+    const videoElement = document.getElementById('webcam');
+    const drawCanvas = document.getElementById('draw-canvas');
+    const drawCtx = drawCanvas.getContext('2d');
+    const uiCanvas = document.getElementById('ui-canvas');
+    const uiCtx = uiCanvas.getContext('2d');
+    const modeDisplay = document.getElementById('mode-display');
+
+    // =========================================================================
+    // 畫布初始化與 RWD 視窗大小調整處理
+    // =========================================================================
+    function resizeCanvas() {
+        // 保存舊有的繪圖內容，避免 resize 時被清除
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = drawCanvas.width;
+        tempCanvas.height = drawCanvas.height;
+        if(drawCanvas.width > 0) {
+            tempCanvas.getContext('2d').drawImage(drawCanvas, 0, 0);
+        }
+
+        drawCanvas.width = window.innerWidth;
+        drawCanvas.height = window.innerHeight;
+        drawCtx.drawImage(tempCanvas, 0, 0);
+
+        uiCanvas.width = window.innerWidth;
+        uiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas(); // 初始化執行
+
+    // =========================================================================
+    // micro:bit Bluetooth 模組 (基於提供的 Template 進行改良)
+    // =========================================================================
+    const uBitManager = {
+        UUIDS: {
+            UART_SERVICE: "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+            TX_CHARACTERISTIC: "6e400002-b5a3-f393-e0a9-e50e24dcca9e" // 只需要接收 micro:bit 的指令
+        },
+        device: null,
+        eventTarget: new EventTarget(),
+
+        updateStatus(msg, type = 'default') {
+            const el = document.getElementById("uBit-status");
+            if (el) {
+                el.textContent = msg;
+                el.className = `status-${type}`;
+            }
+        },
+
+        async connect() {
+            try {
+                this.updateStatus("正在搜尋 micro:bit...");
+                this.device = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: "BBC micro:bit" }],
+                    optionalServices: [this.UUIDS.UART_SERVICE]
+                });
+
+                this.device.addEventListener("gattserverdisconnected", () => this.onDisconnected());
+
+                const server = await this.device.gatt.connect();
+                const service = await server.getPrimaryService(this.UUIDS.UART_SERVICE);
+                
+                const txChar = await service.getCharacteristic(this.UUIDS.TX_CHARACTERISTIC);
+                await txChar.startNotifications();
+                txChar.addEventListener("characteristicvaluechanged", (e) => this.handleDataReceived(e));
+                
+                this.updateStatus("✅ 藍牙已連接", "success");
+                document.getElementById("btn-connect").disabled = true;
+                document.getElementById("btn-connect").textContent = "已連接";
+
+            } catch (err) {
+                this.updateStatus("❌ 連接失敗", "error");
+                console.error("Bluetooth Error:", err);
+            }
+        },
+
+        onDisconnected() {
+            this.updateStatus("⚠️ 已斷開連接", "error");
+            this.device = null;
+            document.getElementById("btn-connect").disabled = false;
+            document.getElementById("btn-connect").textContent = "重新連接 micro:bit";
+        },
+
+        handleDataReceived(event) {
+            const value = event.target.value;
+            const text = new TextDecoder().decode(value).trim().toLowerCase();
+            if (text) {
+                this.eventTarget.dispatchEvent(new CustomEvent("data", { detail: text }));
+            }
+        }
+    };
+
+    // 綁定藍牙按鈕
+    document.getElementById("btn-connect").addEventListener("click", () => uBitManager.connect());
+
+    // 監聽並解析藍牙指令：切換繪圖模式
+    uBitManager.eventTarget.addEventListener("data", (e) => {
+        const command = e.detail;
+        const previousMode = currentMode;
+
+        // 使用 includes 是為了過濾掉可能夾帶的換行符號或隱藏字元
+        if (command.includes("draw")) {
+            currentMode = "draw";
+        } else if (command.includes("erase")) {
+            currentMode = "erase";
+        } else if (command.includes("float")) {
+            currentMode = "float";
+        }
+
+        // 如果模式發生改變，中斷上一次的連線紀錄，避免模式切換瞬間畫出奇怪的直線
+        if (previousMode !== currentMode) {
+            lastDrawPoint = null; 
+            modeDisplay.textContent = `當前模式：${currentMode.toUpperCase()}`;
+            
+            // 根據模式切換提示框顏色
+            if(currentMode === 'draw') modeDisplay.style.cssText = "background: #e3f2fd; color: #0d47a1; border-color: #0d47a1;";
+            else if(currentMode === 'erase') modeDisplay.style.cssText = "background: #ffebee; color: #b71c1c; border-color: #b71c1c;";
+            else modeDisplay.style.cssText = "background: #f5f5f5; color: #616161; border-color: #616161;";
+        }
+    });
+
+    // =========================================================================
+    // MediaPipe 手部追蹤與畫布繪製邏輯
+    // =========================================================================
+    function onResults(results) {
+        // 每次更新都先清空頂層的 UI 畫布
+        uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+
+        // 如果偵測到手部
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const landmarks = results.multiHandLandmarks[0];
+
+            // 1. 繪製半透明手部骨架 (顯示於 UI 畫布)
+            uiCtx.save();
+            uiCtx.globalAlpha = 0.5; // 半透明
+            drawConnectors(uiCtx, landmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 3});
+            drawLandmarks(uiCtx, landmarks, {color: '#FF0000', lineWidth: 1, radius: 2});
+            uiCtx.restore();
+
+            // 2. 取得食指指尖 (Index Finger Tip 是第 8 個節點)
+            const indexFinger = landmarks[8];
+            // 將 MediaPipe 的正規化座標 (0~1) 映射到當前畫布尺寸
+            const currentX = indexFinger.x * uiCanvas.width;
+            const currentY = indexFinger.y * uiCanvas.height;
+
+            // 3. 在食指上繪製圓形提示點 (顯示於 UI 畫布)
+            uiCtx.beginPath();
+            uiCtx.arc(currentX, currentY, 12, 0, 2 * Math.PI);
+            uiCtx.fillStyle = (currentMode === 'draw') ? 'blue' : (currentMode === 'erase' ? 'red' : 'gray');
+            uiCtx.fill();
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeStyle = 'white';
+            uiCtx.stroke();
+
+            // 4. 根據當前模式更新底層的 Drawing 畫布
+            if (currentMode === 'draw') {
+                if (lastDrawPoint) {
+                    drawCtx.save();
+                    drawCtx.globalCompositeOperation = 'source-over';
+                    drawCtx.beginPath();
+                    drawCtx.moveTo(lastDrawPoint.x, lastDrawPoint.y);
+                    drawCtx.lineTo(currentX, currentY);
+                    drawCtx.strokeStyle = 'blue';
+                    drawCtx.lineWidth = 6;
+                    drawCtx.lineCap = 'round';
+                    drawCtx.lineJoin = 'round';
+                    drawCtx.stroke();
+                    drawCtx.restore();
+                }
+            } else if (currentMode === 'erase') {
+                drawCtx.save();
+                // destination-out 模式會將畫出來的區域變成透明，達到「橡皮擦」效果
+                drawCtx.globalCompositeOperation = 'destination-out';
+                drawCtx.beginPath();
+                drawCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
+                drawCtx.fill();
+                drawCtx.restore();
+            } 
+            // 若為 'float'，則不對 drawCanvas 做任何事情
+
+            // 更新上一個點的位置，供下一個 frame 連線使用
+            lastDrawPoint = { x: currentX, y: currentY };
+        } else {
+            // 如果畫面中沒有手，清空最後一個點的紀錄，避免手重新出現時拉出一條直線
+            lastDrawPoint = null;
+        }
+    }
+
+    // 初始化 MediaPipe Hands
+    const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+    
+    hands.setOptions({
+        maxNumHands: 1, // 限制只追蹤一隻手，效能更好且符合單筆畫畫邏輯
+        modelComplexity: 1,
+        minDetectionConfidence: 0.7,
+        minTrackingConfidence: 0.7
+    });
+    
+    hands.onResults(onResults);
+
+    // 開啟 Webcam 並將影像送入 MediaPipe 進行辨識
+    const camera = new Camera(videoElement, {
+        onFrame: async () => {
+            await hands.send({image: videoElement});
+        },
+        width: 1280,
+        height: 720
+    });
+    camera.start();
+
+</script>
+</body>
+</html>

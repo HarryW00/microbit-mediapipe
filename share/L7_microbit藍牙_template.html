@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>micro:bit Bluetooth Template</title>
+    <style>
+        /* 基礎樣式：可根據你的 Project 自行修改 */
+        .uBit-panel { font-family: sans-serif; padding: 20px; border: 1px solid #ccc; border-radius: 8px; max-width: 400px; }
+        #uBit-status { padding: 10px; margin: 10px 0; border-radius: 4px; font-size: 0.9em; }
+        .status-default { background: #f0f0f0; color: #666; }
+        .status-success { background: #e6ffed; color: #28A745; border: 1px solid #28A745; }
+        .status-error   { background: #ffe6e6; color: #DC3545; border: 1px solid #DC3545; }
+        button { padding: 10px 15px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; }
+        button:disabled { background: #ccc; }
+    </style>
+</head>
+<body>
+
+<div class="uBit-panel">
+    <h3>micro:bit 控制面板</h3>
+    <button id="btn-connect">連接 micro:bit (藍牙)</button>
+    <button id="btn-send" disabled>發送測試資料</button>
+    <div id="uBit-status" class="status-default">狀態：等待連接...</div>
+</div>
+
+<script>
+/**
+ * micro:bit Bluetooth 模組
+ * 包含：UUID 設定、連線管理、資料收發
+ */
+const uBitManager = {
+    // 1. 常數設定 (UUID)
+    UUIDS: {
+        UART_SERVICE: "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
+        TX_CHARACTERISTIC: "6e400002-b5a3-f393-e0a9-e50e24dcca9e", // micro:bit -> JS
+        RX_CHARACTERISTIC: "6e400003-b5a3-f393-e0a9-e50e24dcca9e"  // JS -> micro:bit
+    },
+
+    // 2. 狀態變數
+    device: null,
+    rxCharacteristic: null,
+    eventTarget: new EventTarget(), // 用於自訂事件監聽
+
+    // 3. 更新 UI 狀態 (可選)
+    updateStatus(msg, type = 'default') {
+        const el = document.getElementById("uBit-status");
+        if (el) {
+            el.textContent = msg;
+            el.className = `status-${type}`;
+        }
+    },
+
+    // 4. 連接函數
+    async connect() {
+        try {
+            this.updateStatus("正在搜尋 micro:bit...");
+            
+            // 請求藍牙裝置
+            this.device = await navigator.bluetooth.requestDevice({
+                filters: [{ namePrefix: "BBC micro:bit" }],
+                optionalServices: [this.UUIDS.UART_SERVICE]
+            });
+
+            // 監聽斷線事件
+            this.device.addEventListener("gattserverdisconnected", () => this.onDisconnected());
+
+            // 連接 GATT Server
+            const server = await this.device.gatt.connect();
+            const service = await server.getPrimaryService(this.UUIDS.UART_SERVICE);
+            
+            // 設定 TX (接收來自 micro:bit 的資料)
+            const txChar = await service.getCharacteristic(this.UUIDS.TX_CHARACTERISTIC);
+            await txChar.startNotifications();
+            txChar.addEventListener("characteristicvaluechanged", (e) => this.handleDataReceived(e));
+            
+            // 設定 RX (發送資料給 micro:bit)
+            this.rxCharacteristic = await service.getCharacteristic(this.UUIDS.RX_CHARACTERISTIC);
+
+            this.updateStatus("✅ 藍牙已連接", "success");
+            document.getElementById("btn-send").disabled = false;
+
+        } catch (err) {
+            this.updateStatus("❌ 連接失敗: " + err.message, "error");
+            console.error("Bluetooth Error:", err);
+        }
+    },
+
+    // 5. 斷線處理
+    onDisconnected() {
+        this.updateStatus("⚠️ 已斷開連接", "error");
+        this.device = null;
+        this.rxCharacteristic = null;
+        document.getElementById("btn-send").disabled = true;
+    },
+
+    // 6. 接收資料處理
+    handleDataReceived(event) {
+        const value = event.target.value;
+        const text = new TextDecoder().decode(value).trim();
+        if (text) {
+            console.log("收到 micro:bit 資料:", text);
+            // 觸發自訂事件，讓外部 Project 可以監聽
+            this.eventTarget.dispatchEvent(new CustomEvent("data", { detail: text }));
+        }
+    },
+
+    // 7. 發送資料函數
+    async send(message) {
+        if (!this.rxCharacteristic) {
+            this.updateStatus("❌ 無可用連線", "error");
+            return;
+        }
+        try {
+            const encoder = new TextEncoder();
+            // 注意：micro:bit 通常需要 \n 作為訊息結尾
+            await this.rxCharacteristic.writeValue(encoder.encode(message + "\n"));
+            console.log("已發送:", message);
+        } catch (err) {
+            console.error("發送失敗:", err);
+        }
+    }
+};
+
+/* ------------------- 如何在你的 Project 中使用 ------------------- */
+
+// A. 綁定按鈕
+document.getElementById("btn-connect").addEventListener("click", () => uBitManager.connect());
+
+document.getElementById("btn-send").addEventListener("click", () => {
+    uBitManager.send("Hello!"); // 發送字串
+});
+
+// B. 監聽 micro:bit 傳來的資料
+uBitManager.eventTarget.addEventListener("data", (e) => {
+    const receivedData = e.detail;
+    // 在這裡處理邏輯，例如：
+    // if(receivedData === "A") { score += 1; }
+    console.log("外部監聽器收到:", receivedData);
+});
+
+</script>
+</body>
+</html>

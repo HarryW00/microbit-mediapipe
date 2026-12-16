@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MediaPipe Squat Counter (Side View)</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, sans-serif;
+      color: #fff;
+    }
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+    video, canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    /* 鏡像顯示（通常手機/網頁攝影機習慣） */
+    video, canvas {
+      transform: scaleX(-1);
+    }
+    #counter {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      font-size: 48px;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 10px 20px;
+      border-radius: 10px;
+    }
+    #angle {
+      position: absolute;
+      top: 110px;
+      left: 20px;
+      font-size: 32px;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 10px 20px;
+      border-radius: 10px;
+    }
+    #instructions {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 24px;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 10px 20px;
+      border-radius: 10px;
+      text-align: center;
+    }
+  </style>
+
+  <!-- MediaPipe 必要 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div id="counter">深蹲次數: 0</div>
+    <div id="angle">當前角度: 0°</div>
+    <div id="instructions">請側對鏡頭（左側面向鏡頭）做深蹲動作。系統將自動計算次數並顯示角度。</div>
+  </div>
+
+  <script>
+    // ==================== 基本設定 ====================
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+    const counterElement = document.getElementById('counter');
+    const angleElement = document.getElementById('angle');
+
+    // ==================== MediaPipe Pose 初始化 ====================
+    const pose = new Pose({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+    });
+
+    pose.setOptions({
+      modelComplexity: 1,          // 0=輕量, 1=平衡, 2=精準
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // ==================== 深蹲計數邏輯變數 ====================
+    let squatCount = 0;
+    let isSquatting = false;
+    const SQUAT_THRESHOLD_DOWN = 100;  // 蹲下時膝蓋角度小於此值 (度)
+    const SQUAT_THRESHOLD_UP = 160;    // 站起時膝蓋角度大於此值 (度)
+
+    // ==================== 角度計算函式 ====================
+    function calculateAngle(a, b, c) {
+      // 計算三點間的角度 (以b為頂點)
+      const vectorBA = { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+      const vectorBC = { x: c.x - b.x, y: c.y - b.y, z: c.z - b.z };
+      const dotProduct = vectorBA.x * vectorBC.x + vectorBA.y * vectorBC.y + vectorBA.z * vectorBC.z;
+      const magnitudeBA = Math.sqrt(vectorBA.x**2 + vectorBA.y**2 + vectorBA.z**2);
+      const magnitudeBC = Math.sqrt(vectorBC.x**2 + vectorBC.y**2 + vectorBC.z**2);
+      const cosine = dotProduct / (magnitudeBA * magnitudeBC);
+      return Math.acos(cosine) * (180 / Math.PI);  // 轉換為度
+    }
+
+    // ==================== 主要處理函式 ====================
+    pose.onResults((results) => {
+      // 同步畫布尺寸
+      canvasElement.width = videoElement.videoWidth;
+      canvasElement.height = videoElement.videoHeight;
+
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      if (results.poseLandmarks) {
+        // 畫骨架連線
+        drawConnectors(canvasCtx, results.poseLandmarks, POSE_CONNECTIONS,
+          {color: '#00ff00', lineWidth: 4});
+
+        // 畫關鍵點
+        drawLandmarks(canvasCtx, results.poseLandmarks,
+          {color: '#ff0000', fillColor: '#ff000044', lineWidth: 2, radius: 4});
+
+        // 計算左膝角度 (地標23:左髖, 25:左膝, 27:左踝)
+        const landmarks = results.poseLandmarks;
+        const leftHip = landmarks[23];
+        const leftKnee = landmarks[25];
+        const leftAnkle = landmarks[27];
+
+        if (leftHip && leftKnee && leftAnkle) {
+          const leftKneeAngle = calculateAngle(leftHip, leftKnee, leftAnkle);
+
+          // 更新實時角度顯示 (四捨五入到整數)
+          angleElement.textContent = `當前角度: ${Math.round(leftKneeAngle)}°`;
+
+          // 深蹲狀態追蹤
+          if (leftKneeAngle < SQUAT_THRESHOLD_DOWN && !isSquatting) {
+            isSquatting = true;
+          } else if (leftKneeAngle > SQUAT_THRESHOLD_UP && isSquatting) {
+            isSquatting = false;
+            squatCount++;
+            counterElement.textContent = `深蹲次數: ${squatCount}`;
+          }
+        } else {
+          // 如果關鍵點未偵測到，重置角度顯示
+          angleElement.textContent = `當前角度: N/A`;
+        }
+      }
+
+      canvasCtx.restore();
+    });
+
+    // ==================== 啟動攝影機 ====================
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await pose.send({image: videoElement});
+      },
+      width: 1280,
+      height: 720
+    });
+
+    camera.start().catch(err => {
+      console.error("無法開啟攝影機", err);
+      alert("無法開啟攝影機，請檢查權限");
+    });
+
+  </script>
+</body>
+</html>

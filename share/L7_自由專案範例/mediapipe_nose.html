@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 小丑鼻子應用</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 MediaPipe 核心庫 -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Noto+Sans+TC', sans-serif;
+            background-color: #f1f5f9;
+        }
+
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 4 / 3;
+            background: #000;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        video, canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: rotateY(180deg);
+        }
+
+        #capture-flash {
+            position: absolute;
+            inset: 0;
+            background: white;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        .flash-active {
+            animation: flashAnim 0.5s ease-out;
+        }
+
+        @keyframes flashAnim {
+            0% { opacity: 0.8; }
+            100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-4xl space-y-6">
+        <!-- 頂部資訊列 -->
+        <div class="flex flex-col md:flex-row justify-between items-end gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800">小丑鼻子互動鏡 🔴</h1>
+                <p class="text-slate-500">即時人工智慧面部偵測應用</p>
+            </div>
+            <div id="status-tag" class="flex items-center bg-slate-200 text-slate-600 px-4 py-2 rounded-xl text-sm font-bold transition-colors">
+                模型載入中...
+            </div>
+        </div>
+
+        <!-- 主體內容 -->
+        <div class="bg-white p-4 rounded-[2rem] shadow-xl border border-slate-200">
+            <div class="flex flex-col items-center gap-6">
+                <!-- 畫面容器 -->
+                <div class="canvas-container">
+                    <video id="webcam" autoplay playsinline></video>
+                    <canvas id="output_canvas"></canvas>
+                    <div id="capture-flash"></div>
+                </div>
+
+                <!-- 功能按鈕與數據 -->
+                <div class="w-full grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="col-span-1 md:col-span-2 flex gap-4">
+                        <div class="flex-1 bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-center">
+                            <span class="text-xs text-slate-400 font-bold uppercase">鼻尖座標 (X, Y)</span>
+                            <div class="flex gap-2 text-xl font-mono font-bold text-slate-700">
+                                <span id="coord-x">0.00</span>
+                                <span class="text-slate-300">,</span>
+                                <span id="coord-y">0.00</span>
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100 flex flex-col justify-center items-center px-6">
+                            <span class="text-xs text-slate-400 font-bold uppercase">FPS</span>
+                            <span id="fps-val" class="text-xl font-mono font-bold text-indigo-600">0</span>
+                        </div>
+                    </div>
+                    
+                    <button id="btn-snap" class="bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold transition-all shadow-lg shadow-indigo-100 flex items-center justify-center gap-2 py-4 md:py-0">
+                        <span class="text-xl">📸</span>
+                        <span>保存影像</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <footer class="text-center text-slate-400 text-sm">
+            Powered by MediaPipe & Google AI
+        </footer>
+    </div>
+
+    <script type="module">
+        import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3";
+
+        const video = document.getElementById("webcam");
+        const canvasElement = document.getElementById("output_canvas");
+        const canvasCtx = canvasElement.getContext("2d");
+        const statusTag = document.getElementById("status-tag");
+        
+        const coordXLabel = document.getElementById("coord-x");
+        const coordYLabel = document.getElementById("coord-y");
+        const fpsLabel = document.getElementById("fps-val");
+
+        let faceLandmarker;
+        let lastVideoTime = -1;
+        let lastFrameTime = performance.now();
+
+        // 應用配置
+        const CONFIG = {
+            NOSE_COLOR: "#FF0000",
+            NOSE_RADIUS: 25,
+            LANDMARK_ID: 4
+        };
+
+        async function initApp() {
+            try {
+                const vision = await FilesetResolver.forVisionTasks(
+                    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm"
+                );
+                
+                faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+                    baseOptions: {
+                        modelAssetPath: `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`,
+                        delegate: "GPU"
+                    },
+                    runningMode: "VIDEO",
+                    numFaces: 1
+                });
+
+                statusTag.innerHTML = `系統運作中`;
+                statusTag.className = "flex items-center bg-emerald-500 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm";
+                
+                startCamera();
+            } catch (error) {
+                statusTag.innerText = "連線失敗";
+                statusTag.className = "flex items-center bg-rose-500 text-white px-4 py-2 rounded-xl text-sm font-bold";
+                console.error(error);
+            }
+        }
+
+        async function startCamera() {
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { width: 640, height: 480 } 
+            });
+            video.srcObject = stream;
+            video.onloadeddata = predictLoop;
+        }
+
+        async function predictLoop() {
+            if (canvasElement.width !== video.videoWidth) {
+                canvasElement.width = video.videoWidth;
+                canvasElement.height = video.videoHeight;
+            }
+
+            const now = performance.now();
+            const fps = Math.round(1000 / (now - lastFrameTime));
+            lastFrameTime = now;
+            fpsLabel.innerText = fps;
+
+            if (video.currentTime !== lastVideoTime) {
+                lastVideoTime = video.currentTime;
+                const results = faceLandmarker.detectForVideo(video, now);
+
+                canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+                if (results.faceLandmarks && results.faceLandmarks.length > 0) {
+                    const landmarks = results.faceLandmarks[0];
+                    const nose = landmarks[CONFIG.LANDMARK_ID];
+
+                    const px = nose.x * canvasElement.width;
+                    const py = nose.y * canvasElement.height;
+
+                    coordXLabel.innerText = nose.x.toFixed(2);
+                    coordYLabel.innerText = nose.y.toFixed(2);
+
+                    drawNose(px, py);
+                }
+            }
+
+            requestAnimationFrame(predictLoop);
+        }
+
+        function drawNose(x, y) {
+            canvasCtx.save();
+            
+            // 繪製鼻子
+            canvasCtx.beginPath();
+            canvasCtx.arc(x, y, CONFIG.NOSE_RADIUS, 0, Math.PI * 2);
+            canvasCtx.fillStyle = CONFIG.NOSE_COLOR;
+            canvasCtx.shadowBlur = 10;
+            canvasCtx.shadowColor = "rgba(0,0,0,0.2)";
+            canvasCtx.fill();
+
+            // 繪製高光
+            canvasCtx.beginPath();
+            canvasCtx.arc(x - CONFIG.NOSE_RADIUS * 0.3, y - CONFIG.NOSE_RADIUS * 0.3, CONFIG.NOSE_RADIUS * 0.2, 0, Math.PI * 2);
+            canvasCtx.fillStyle = "rgba(255, 255, 255, 0.4)";
+            canvasCtx.fill();
+
+            canvasCtx.restore();
+        }
+
+        document.getElementById("btn-snap").onclick = () => {
+            const flash = document.getElementById("capture-flash");
+            flash.classList.add("flash-active");
+            setTimeout(() => flash.classList.remove("flash-active"), 500);
+
+            const tempCanvas = document.createElement("canvas");
+            tempCanvas.width = canvasElement.width;
+            tempCanvas.height = canvasElement.height;
+            const tempCtx = tempCanvas.getContext("2d");
+
+            tempCtx.translate(tempCanvas.width, 0);
+            tempCtx.scale(-1, 1);
+            tempCtx.drawImage(video, 0, 0);
+            tempCtx.drawImage(canvasElement, 0, 0);
+
+            const link = document.createElement('a');
+            link.download = 'funny-nose-shot.png';
+            link.href = tempCanvas.toDataURL();
+            link.click();
+        };
+
+        initApp();
+    </script>
+</body>
+</html>

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MediaPipe Hand & Pose - Interactive Lamp</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, sans-serif;
+    }
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+    video, canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    video, canvas {
+      transform: scaleX(-1);
+    }
+  </style>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <script>
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    let poseResults = null;
+    let brightness = 0;           // 0 ~ 100
+    const increment = 3;
+    const decay = 2;
+
+    // ==================== MediaPipe Pose ====================
+    const pose = new Pose({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+    });
+
+    pose.setOptions({
+      modelComplexity: 1,
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    pose.onResults((results) => {
+      poseResults = results;
+    });
+
+    // ==================== MediaPipe Hands ====================
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // ==================== 判斷手是否張開 ====================
+    function isHandOpen(landmarks) {
+      const fingers = [
+        { mcp: 5, tip: 8  },
+        { mcp: 9, tip: 12 },
+        { mcp: 13, tip: 16},
+        { mcp: 17, tip: 20}
+      ];
+
+      let straightCount = 0;
+      fingers.forEach(f => {
+        if (landmarks[f.tip].y < landmarks[f.mcp].y - 0.02) {
+          straightCount++;
+        }
+      });
+      return straightCount >= 3;
+    }
+
+    // ==================== 主要繪製與邏輯 ====================
+    hands.onResults((results) => {
+      canvasElement.width = videoElement.videoWidth;
+      canvasElement.height = videoElement.videoHeight;
+
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // 先畫 webcam 畫面
+      canvasCtx.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+
+      // ───────────── 互動邏輯 ─────────────
+      let anyOpen = false;
+      let allFist = true;
+
+      if (results.multiHandLandmarks) {
+        for (let lm of results.multiHandLandmarks) {
+          if (isHandOpen(lm)) anyOpen = true;
+          else allFist = allFist && true;
+        }
+        if (results.multiHandLandmarks.length === 0) allFist = false;
+      } else {
+        allFist = false;
+      }
+
+      if (anyOpen) {
+        brightness = Math.min(100, brightness + increment);
+      } else if (allFist) {
+        brightness = Math.max(0, brightness - decay);
+      }
+
+      const intensity = brightness / 100;
+
+      // 畫面整體變暗（亮度愈高 → 畫面愈暗）
+      const dimAlpha = intensity * 0.92;  // 最高可蓋掉 92% 的原始亮度
+      canvasCtx.fillStyle = `rgba(0, 0, 0, ${dimAlpha})`;
+      canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+      // ───────────── 繪製純白光暈（無核心實心圓） ─────────────
+      if (poseResults && poseResults.poseLandmarks) {
+        const nose = poseResults.poseLandmarks[0];
+        const cx = nose.x * canvasElement.width;
+        const cy = nose.y * canvasElement.height;
+
+        // 計算最大光暈半徑（覆蓋整個畫面）
+        const diag = Math.hypot(canvasElement.width, canvasElement.height);
+        const maxGlow = diag * 1.1;  // 略大於對角線
+
+        // 光暈層級（從內到外越來越淡）
+        const r1 = 60 + intensity * (maxGlow * 0.25);
+        const r2 = 120 + intensity * (maxGlow * 0.55);
+        const r3 = 200 + intensity * (maxGlow * 0.85);
+        const r4 = maxGlow;  // 最外層幾乎覆蓋全屏
+
+        // 第一層（最亮白光）
+        const g1 = canvasCtx.createRadialGradient(cx, cy, 0, cx, cy, r1);
+        g1.addColorStop(0,   `rgba(255,255,255,${intensity * 0.90})`);
+        g1.addColorStop(0.6, `rgba(255,255,255,${intensity * 0.45})`);
+        g1.addColorStop(1,   `rgba(255,255,255,0)`);
+        canvasCtx.fillStyle = g1;
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+        // 第二層
+        const g2 = canvasCtx.createRadialGradient(cx, cy, r1 * 0.4, cx, cy, r2);
+        g2.addColorStop(0,   `rgba(255,255,255,${intensity * 0.40})`);
+        g2.addColorStop(0.5, `rgba(255,255,255,${intensity * 0.18})`);
+        g2.addColorStop(1,   `rgba(255,255,255,0)`);
+        canvasCtx.fillStyle = g2;
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+        // 第三層
+        const g3 = canvasCtx.createRadialGradient(cx, cy, r2 * 0.5, cx, cy, r3);
+        g3.addColorStop(0,   `rgba(255,255,255,${intensity * 0.22})`);
+        g3.addColorStop(0.6, `rgba(255,255,255,${intensity * 0.08})`);
+        g3.addColorStop(1,   `rgba(255,255,255,0)`);
+        canvasCtx.fillStyle = g3;
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+
+        // 第四層（最外圍，幾乎全屏覆蓋）
+        const g4 = canvasCtx.createRadialGradient(cx, cy, r3 * 0.6, cx, cy, r4);
+        g4.addColorStop(0,   `rgba(255,255,255,${intensity * 0.12})`);
+        g4.addColorStop(0.7, `rgba(255,255,255,${intensity * 0.04})`);
+        g4.addColorStop(1,   `rgba(255,255,255,0)`);
+        canvasCtx.fillStyle = g4;
+        canvasCtx.fillRect(0, 0, canvasElement.width, canvasElement.height);
+      }
+
+      canvasCtx.restore();
+    });
+
+    // ==================== 啟動攝影機 ====================
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await pose.send({image: videoElement});
+        await hands.send({image: videoElement});
+      },
+      width: 1280,
+      height: 720
+    });
+
+    camera.start().catch(err => {
+      console.error("無法開啟攝影機", err);
+      alert("無法開啟攝影機，請檢查權限");
+    });
+  </script>
+</body>
+</html>

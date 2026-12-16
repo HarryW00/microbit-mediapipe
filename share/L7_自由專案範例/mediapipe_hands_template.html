@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>MediaPipe Hands - Template</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: system-ui, sans-serif;
+    }
+    #container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+    video, canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    /* 鏡像顯示（手機/網頁攝影機習慣） */
+    video, canvas {
+      transform: scaleX(-1);
+    }
+  </style>
+
+  <!-- MediaPipe 必要 CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+  <div id="container">
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <script>
+    // ==================== 基本設定 ====================
+    const videoElement = document.getElementById('video');
+    const canvasElement = document.getElementById('canvas');
+    const canvasCtx = canvasElement.getContext('2d');
+
+    // ==================== MediaPipe Hands 初始化 ====================
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+
+    // ==================== 主要處理函式 ====================
+    hands.onResults((results) => {
+      // 同步畫布尺寸
+      canvasElement.width = videoElement.videoWidth;
+      canvasElement.height = videoElement.videoHeight;
+
+      canvasCtx.save();
+      canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+
+      if (results.multiHandLandmarks && results.multiHandedness) {
+        for (let index = 0; index < results.multiHandLandmarks.length; index++) {
+          const landmarks = results.multiHandLandmarks[index];
+          const handedness = results.multiHandedness[index];
+
+          // 因為輸入到模型的是鏡像畫面，模型的 label 會相反 → 我們交換顯示
+          let displayLabel = handedness.label;
+          if (handedness.label === 'Left') {
+            displayLabel = 'Right';   // 模型說 Left → 使用者右手
+          } else if (handedness.label === 'Right') {
+            displayLabel = 'Left';    // 模型說 Right → 使用者左手
+          }
+
+          const handColor = displayLabel === 'Right' ? '#00ffff' : '#ff00ff';
+
+          // 畫骨架連線（跟隨鏡像）
+          drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, 
+            {color: handColor, lineWidth: 5});
+
+          // 畫關鍵點（指尖較大）
+          drawLandmarks(canvasCtx, landmarks, {
+            color: handColor,
+            fillColor: `${handColor}88`,
+            lineWidth: 2,
+            radius: (x) => x > 0 && x < 5 ? 6 : 4   // 指尖 (0~4) 較大
+          });
+
+          // ─────────────── 畫正常方向的文字 ───────────────
+          canvasCtx.save();  // 儲存當前狀態（已 scaleX(-1)）
+
+          // 反轉回正常方向畫文字
+          canvasCtx.scale(-1, 1);
+
+          // 因為 scale(-1,1)，x 座標需鏡像處理
+          // 目標：文字出現在畫面上的手腕「右上方」（使用者視角）
+          const textX = - (landmarks[0].x * canvasElement.width) - 160;  // 調整 -160 可改變左右偏移
+          const textY = landmarks[0].y * canvasElement.height - 25;      // 調整 -25 可改變上下偏移
+
+          canvasCtx.font = 'bold 28px Arial';
+          canvasCtx.fillStyle = handColor;
+          canvasCtx.textAlign = 'left';
+          canvasCtx.fillText(displayLabel + ' hand', textX, textY);
+
+          canvasCtx.restore();  // 恢復到 mirror 狀態
+          // ────────────────────────────────────────────────
+        }
+      }
+
+      canvasCtx.restore();
+
+      // ← 在這裡可以加入你的自訂邏輯
+      // 例如：計算手指角度、判斷手勢、記錄軌跡、送資料到後端等
+      /*
+      if (results.multiHandLandmarks) {
+        // 範例：取得右手食指指尖座標
+        // ...
+      }
+      */
+    });
+
+    // ==================== 啟動攝影機 ====================
+    const camera = new Camera(videoElement, {
+      onFrame: async () => {
+        await hands.send({image: videoElement});
+      },
+      width: 1280,
+      height: 720
+    });
+
+    camera.start().catch(err => {
+      console.error("無法開啟攝影機", err);
+      alert("無法開啟攝影機，請檢查權限");
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR 手勢畫畫示範｜micro:bit × MediaPipe Hands</title>
+    <meta name="description" content="L7 課堂示範：以 MediaPipe Hands 追蹤食指指尖作畫，配合 micro:bit 藍牙指令 draw / erase / float，亦可用畫面按鈕或鍵盤 D / E / F 切換模式。">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M18 44c8-22 20-22 28 0' stroke='white' stroke-width='6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='30' r='6' fill='white'/%3E%3C/svg%3E">
+
+    <!-- MediaPipe Hands：沿用原版 L7_drawing.html 的 CDN 引用（零 build） -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --ink: #0f172a;
+            --muted: #64748b;
+            --panel-bg: rgba(255, 255, 255, 0.92);
+            --panel-border: rgba(148, 163, 184, 0.35);
+            --shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+            --brand: #2563eb;
+            --brand-dark: #1d4ed8;
+            --draw: #2563eb;
+            --erase: #dc2626;
+            --float: #475569;
+            --ok: #15803d;
+            --warn: #b45309;
+            --err: #b91c1c;
+            --radius: 16px;
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef2f7 60%, #e2e8f0 100%);
+            color: var(--ink);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC",
+                "Noto Sans TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* 全螢幕畫布：水平鏡像（照鏡子直覺） */
+        .fullscreen-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            transform: scaleX(-1);
+        }
+
+        /* 底層畫布：保留畫畫與擦除痕跡 */
+        #draw-canvas { z-index: 1; }
+
+        /* 頂層畫布：即時手部骨架、指尖提示點與橡皮擦範圍 */
+        #ui-canvas {
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        /* 右上角 Webcam 原始影像（縮小、固定、鏡像） */
+        .preview {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 10;
+            width: 240px;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            box-shadow: var(--shadow);
+            background: #0f172a;
+        }
+
+        #webcam {
+            display: block;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+            transform: scaleX(-1);
+            background: #000;
+        }
+
+        .preview-tag {
+            position: absolute;
+            left: 8px;
+            bottom: 8px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.65);
+            color: #fff;
+            font-size: 11px;
+            letter-spacing: 0.04em;
+            backdrop-filter: blur(4px);
+        }
+
+        /* 左上角控制面板 */
+        .panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+            width: min(310px, calc(100vw - 40px));
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+            padding: 18px;
+            border-radius: var(--radius);
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            box-shadow: var(--shadow);
+            backdrop-filter: blur(12px);
+        }
+
+        .panel h1 {
+            margin: 0;
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: 0.01em;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .panel h1 .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #3b82f6, #a855f7);
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
+            flex: none;
+        }
+
+        .subtitle {
+            margin: 4px 0 14px;
+            font-size: 0.78rem;
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .section-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: var(--muted);
+            margin: 14px 0 6px;
+            text-transform: uppercase;
+        }
+
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            transition: background-color 0.15s ease, border-color 0.15s ease,
+                color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+        }
+
+        button:focus-visible {
+            outline: 3px solid rgba(37, 99, 235, 0.4);
+            outline-offset: 2px;
+        }
+
+        button:active:not(:disabled) { transform: translateY(1px); }
+
+        .btn-primary {
+            width: 100%;
+            padding: 11px 14px;
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #fff;
+            background: var(--brand);
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+        }
+
+        .btn-primary:hover:not(:disabled) { background: var(--brand-dark); }
+
+        .btn-primary:disabled {
+            background: #cbd5e1;
+            color: #64748b;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        .status-box {
+            margin-top: 8px;
+            padding: 9px 11px;
+            border-radius: 10px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            line-height: 1.45;
+            border: 1px solid transparent;
+            word-break: break-word;
+        }
+
+        .status-default { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+        .status-success { background: #ecfdf5; color: var(--ok); border-color: #a7f3d0; }
+        .status-error   { background: #fef2f2; color: var(--err); border-color: #fecaca; }
+        .status-warn    { background: #fffbeb; color: var(--warn); border-color: #fde68a; }
+
+        /* 模式按鈕 */
+        .mode-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .mode-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            padding: 9px 4px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            color: #334155;
+            background: #f1f5f9;
+            border-color: #e2e8f0;
+        }
+
+        .mode-btn small {
+            font-size: 0.68rem;
+            font-weight: 600;
+            color: var(--muted);
+            letter-spacing: 0;
+        }
+
+        .mode-btn .key {
+            font-size: 0.62rem;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            background: #fff;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .mode-btn:hover { border-color: #cbd5e1; background: #e9eef5; }
+
+        .mode-btn[data-mode="draw"].active {
+            background: #dbeafe;
+            color: var(--draw);
+            border-color: var(--draw);
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+        }
+
+        .mode-btn[data-mode="erase"].active {
+            background: #fee2e2;
+            color: var(--erase);
+            border-color: var(--erase);
+            box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+        }
+
+        .mode-btn[data-mode="float"].active {
+            background: #e2e8f0;
+            color: var(--float);
+            border-color: var(--float);
+            box-shadow: 0 0 0 2px rgba(71, 85, 105, 0.18);
+        }
+
+        .mode-btn[data-mode="draw"].active small,
+        .mode-btn[data-mode="erase"].active small,
+        .mode-btn[data-mode="float"].active small { color: inherit; opacity: 0.85; }
+
+        #mode-display {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            font-weight: 800;
+            text-align: center;
+            letter-spacing: 0.02em;
+            background: #f1f5f9;
+            color: var(--float);
+            border: 1px solid var(--float);
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+
+        #mode-display.mode-draw { background: #eff6ff; color: var(--draw); border-color: var(--draw); }
+        #mode-display.mode-erase { background: #fef2f2; color: var(--erase); border-color: var(--erase); }
+        #mode-display.mode-float { background: #f1f5f9; color: var(--float); border-color: var(--float); }
+
+        .btn-ghost {
+            width: 100%;
+            margin-top: 10px;
+            padding: 9px 12px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #475569;
+            background: #fff;
+            border-color: #cbd5e1;
+        }
+
+        .btn-ghost:hover { background: #f8fafc; border-color: #94a3b8; }
+
+        /* 底部操作提示 */
+        .hint-bar {
+            position: absolute;
+            left: 50%;
+            bottom: 18px;
+            transform: translateX(-50%);
+            z-index: 10;
+            max-width: min(860px, calc(100vw - 32px));
+            padding: 9px 16px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.72);
+            color: #f8fafc;
+            font-size: 0.78rem;
+            line-height: 1.5;
+            text-align: center;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+        }
+
+        .hint-bar kbd {
+            display: inline-block;
+            padding: 0 5px;
+            margin: 0 1px;
+            border-radius: 4px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            font-family: inherit;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+
+        .hint-bar .sep { opacity: 0.45; margin: 0 4px; }
+
+        /* 右上/右下角低調連結 */
+        .corner-links {
+            position: absolute;
+            right: 20px;
+            bottom: 18px;
+            z-index: 10;
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            font-size: 0.74rem;
+        }
+
+        .corner-links a {
+            color: #334155;
+            text-decoration: none;
+            padding: 6px 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            backdrop-filter: blur(6px);
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .corner-links a:hover { background: #fff; color: #0f172a; }
+
+        /* 狀態／錯誤通知橫幅（相機權限、CDN 失敗等） */
+        .notice {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 20;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            width: min(520px, calc(100vw - 380px));
+            min-width: 280px;
+            padding: 13px 16px;
+            border-radius: 12px;
+            font-size: 0.85rem;
+            line-height: 1.55;
+            box-shadow: var(--shadow);
+            border: 1px solid #fecaca;
+            background: #fef2f2;
+            color: #7f1d1d;
+        }
+
+        .notice.hidden { display: none; }
+
+        .notice.notice-info { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
+        .notice.notice-warn { background: #fffbeb; border-color: #fde68a; color: #78350f; }
+
+        .notice strong { display: block; font-size: 0.88rem; margin-bottom: 2px; }
+
+        .notice button {
+            flex: none;
+            padding: 4px 9px;
+            font-size: 0.76rem;
+            font-weight: 700;
+            color: inherit;
+            background: rgba(255, 255, 255, 0.7);
+            border-color: currentColor;
+        }
+
+        .notice .notice-body { flex: 1; }
+        .notice .notice-actions { display: flex; gap: 6px; align-items: flex-start; }
+
+        @media (max-width: 820px) {
+            .panel {
+                top: 12px;
+                left: 12px;
+                width: min(270px, calc(100vw - 24px));
+                padding: 14px;
+            }
+            .preview { top: 12px; right: 12px; width: 150px; }
+            .hint-bar { display: none; }
+            .corner-links { right: 12px; bottom: 12px; }
+            .notice {
+                top: auto;
+                bottom: 56px;
+                left: 12px;
+                right: 12px;
+                transform: none;
+                width: auto;
+                min-width: 0;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 底層：畫畫與擦除痕跡 -->
+    <canvas id="draw-canvas" class="fullscreen-canvas"></canvas>
+
+    <!-- 頂層：手部骨架、指尖提示點、橡皮擦範圍 -->
+    <canvas id="ui-canvas" class="fullscreen-canvas"></canvas>
+
+    <!-- 右上角 Webcam 原始影像 -->
+    <div class="preview" aria-label="Webcam 原始影像">
+        <video id="webcam" autoplay playsinline muted></video>
+        <span class="preview-tag">WEBCAM</span>
+    </div>
+
+    <!-- 左上角控制面板 -->
+    <aside class="panel" aria-label="控制面板">
+        <h1><span class="dot"></span>AR 手勢畫畫</h1>
+        <p class="subtitle">micro:bit × MediaPipe Hands ｜ 用食指指尖在畫面畫畫</p>
+
+        <div class="section-label">micro:bit 藍牙</div>
+        <button id="btn-connect" class="btn-primary" type="button">連接 micro:bit（藍牙）</button>
+        <div id="uBit-status" class="status-box status-default" role="status" aria-live="polite">藍牙：等待連接…</div>
+
+        <div class="section-label">繪圖模式（鍵盤 D / E / F）</div>
+        <div class="mode-grid" role="group" aria-label="繪圖模式">
+            <button class="mode-btn" type="button" data-mode="draw" aria-pressed="false">
+                Draw<small>畫畫</small><span class="key">D</span>
+            </button>
+            <button class="mode-btn" type="button" data-mode="erase" aria-pressed="false">
+                Erase<small>擦除</small><span class="key">E</span>
+            </button>
+            <button class="mode-btn" type="button" data-mode="float" aria-pressed="false">
+                Float<small>懸浮</small><span class="key">F</span>
+            </button>
+        </div>
+        <div id="mode-display" class="mode-float" role="status" aria-live="polite">當前模式：FLOAT（懸浮）</div>
+
+        <button id="btn-clear" class="btn-ghost" type="button">清除畫布（C）</button>
+    </aside>
+
+    <!-- 錯誤／狀態通知 -->
+    <div id="notice" class="notice hidden" role="alert">
+        <div class="notice-body">
+            <strong id="notice-title"></strong>
+            <span id="notice-text"></span>
+        </div>
+        <div class="notice-actions">
+            <button id="notice-retry" type="button" hidden>重新載入</button>
+            <button id="notice-close" type="button" aria-label="關閉通知">✕</button>
+        </div>
+    </div>
+
+    <!-- 底部操作提示 -->
+    <div class="hint-bar">
+        允許相機 · 用食指指尖畫畫
+        <span class="sep">|</span>
+        冇 micro:bit 可用按鈕或 <kbd>D</kbd><kbd>E</kbd><kbd>F</kbd> 切換
+        <span class="sep">|</span>
+        藍牙建議用電腦版 Chrome / Edge
+    </div>
+
+    <!-- 角落低調連結 -->
+    <nav class="corner-links" aria-label="教材與原始碼連結">
+        <a href="https://github.com/HarryW00/microbit-mediapipe/archive/refs/heads/main.zip"
+           target="_blank" rel="noopener noreferrer">教材下載（ZIP）</a>
+        <a href="https://github.com/HarryW00/microbit-mediapipe"
+           target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+
+<script>
+(function () {
+    'use strict';
+
+    // =========================================================================
+    // 基本元素與狀態
+    // =========================================================================
+    const videoElement = document.getElementById('webcam');
+    const drawCanvas = document.getElementById('draw-canvas');
+    const drawCtx = drawCanvas.getContext('2d');
+    const uiCanvas = document.getElementById('ui-canvas');
+    const uiCtx = uiCanvas.getContext('2d');
+    const modeDisplay = document.getElementById('mode-display');
+    const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+    const btnConnect = document.getElementById('btn-connect');
+    const btnClear = document.getElementById('btn-clear');
+    const uBitStatus = document.getElementById('uBit-status');
+    const noticeEl = document.getElementById('notice');
+    const noticeTitle = document.getElementById('notice-title');
+    const noticeText = document.getElementById('notice-text');
+    const noticeRetry = document.getElementById('notice-retry');
+    const noticeClose = document.getElementById('notice-close');
+
+    const MODE_INFO = {
+        draw:  { label: 'Draw',  zh: '畫畫' },
+        erase: { label: 'Erase', zh: '擦除' },
+        float: { label: 'Float', zh: '懸浮' }
+    };
+
+    let currentMode = 'float'; // 初始模式與原版一致：float
+    let lastDrawPoint = null;  // 上一個畫筆位置，用於連續線條
+
+    // =========================================================================
+    // 通知橫幅（不讓錯誤令頁面白屏或 crash）
+    // =========================================================================
+    function showNotice(title, text, type, options) {
+        const opts = options || {};
+        noticeTitle.textContent = title;
+        noticeText.textContent = text;
+        noticeEl.className = 'notice' + (type ? ' notice-' + type : '');
+        noticeRetry.hidden = !opts.retry;
+        noticeEl.classList.remove('hidden');
+    }
+
+    function hideNotice() {
+        noticeEl.classList.add('hidden');
+    }
+
+    noticeClose.addEventListener('click', hideNotice);
+    noticeRetry.addEventListener('click', function () { window.location.reload(); });
+
+    // =========================================================================
+    // 畫布初始化與 RWD 視窗大小調整（保留舊有筆跡）
+    // =========================================================================
+    function resizeCanvas() {
+        const previous = document.createElement('canvas');
+        previous.width = drawCanvas.width;
+        previous.height = drawCanvas.height;
+        if (drawCanvas.width > 0 && drawCanvas.height > 0) {
+            previous.getContext('2d').drawImage(drawCanvas, 0, 0);
+        }
+
+        drawCanvas.width = window.innerWidth;
+        drawCanvas.height = window.innerHeight;
+        if (previous.width > 0 && previous.height > 0) {
+            drawCtx.drawImage(previous, 0, 0);
+        }
+
+        uiCanvas.width = window.innerWidth;
+        uiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // =========================================================================
+    // 模式切換：藍牙指令、畫面按鈕、鍵盤快捷共用同一套邏輯
+    // =========================================================================
+    function setMode(mode, source) {
+        if (!Object.prototype.hasOwnProperty.call(MODE_INFO, mode)) return;
+
+        const previousMode = currentMode;
+        currentMode = mode;
+
+        if (previousMode !== mode) {
+            // 切換模式時中斷上一筆連線，避免瞬間拉出長直線
+            lastDrawPoint = null;
+        }
+
+        const info = MODE_INFO[mode];
+        modeDisplay.textContent = '當前模式：' + info.label.toUpperCase() + '（' + info.zh + '）';
+        modeDisplay.className = 'mode-' + mode;
+
+        modeButtons.forEach(function (btn) {
+            const active = btn.getAttribute('data-mode') === mode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        if (source === 'bluetooth') {
+            console.log('[micro:bit] 切換模式：' + mode);
+        }
+    }
+
+    modeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            setMode(btn.getAttribute('data-mode'), 'button');
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        const target = event.target;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+            return;
+        }
+
+        const key = (event.key || '').toLowerCase();
+        if (key === 'd') {
+            setMode('draw', 'keyboard');
+        } else if (key === 'e') {
+            setMode('erase', 'keyboard');
+        } else if (key === 'f') {
+            setMode('float', 'keyboard');
+        } else if (key === 'c') {
+            clearCanvas();
+        }
+    });
+
+    function clearCanvas() {
+        drawCtx.save();
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        drawCtx.restore();
+        lastDrawPoint = null;
+    }
+
+    btnClear.addEventListener('click', clearCanvas);
+
+    // 初始化模式顯示
+    setMode('float', 'init');
+
+    // =========================================================================
+    // micro:bit Web Bluetooth 模組
+    // 沿用原版 L7_drawing.html / L7_microbit藍牙_template.html 的 UUID 與流程：
+    //   UART Service : 6e400001-b5a3-f393-e0a9-e50e24dcca9e
+    //   原版監聽     : 6e400002-b5a3-f393-e0a9-e50e24dcca9e（micro:bit -> JS）
+    //   標準 Nordic TX: 6e400003-b5a3-f393-e0a9-e50e24dcca9e（一併嘗試，增加相容性）
+    // =========================================================================
+    const uBitManager = {
+        UUIDS: {
+            UART_SERVICE: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
+            TX_CHARACTERISTIC: '6e400002-b5a3-f393-e0a9-e50e24dcca9e', // 原版設定：micro:bit -> JS
+            TX_CHARACTERISTIC_FALLBACK: '6e400003-b5a3-f393-e0a9-e50e24dcca9e'
+        },
+        device: null,
+        buffer: '',
+
+        updateStatus: function (msg, type) {
+            if (!uBitStatus) return;
+            uBitStatus.textContent = msg;
+            uBitStatus.className = 'status-box status-' + (type || 'default');
+        },
+
+        connect: async function () {
+            if (!('bluetooth' in navigator)) {
+                this.updateStatus('❌ 此瀏覽器不支援 Web Bluetooth，請用電腦版 Chrome / Edge；未連接時可用下方模式按鈕', 'error');
+                return;
+            }
+
+            try {
+                this.updateStatus('正在搜尋 micro:bit…', 'default');
+
+                this.device = await navigator.bluetooth.requestDevice({
+                    filters: [{ namePrefix: 'BBC micro:bit' }],
+                    optionalServices: [this.UUIDS.UART_SERVICE]
+                });
+
+                this.device.addEventListener('gattserverdisconnected', () => this.onDisconnected());
+
+                const server = await this.device.gatt.connect();
+                const service = await server.getPrimaryService(this.UUIDS.UART_SERVICE);
+
+                // 先監聽原版指定的 6e400002；若失敗再嘗試標準 Nordic TX 6e400003
+                let subscribed = 0;
+                const candidates = [
+                    this.UUIDS.TX_CHARACTERISTIC,
+                    this.UUIDS.TX_CHARACTERISTIC_FALLBACK
+                ];
+
+                for (const uuid of candidates) {
+                    try {
+                        const txChar = await service.getCharacteristic(uuid);
+                        await txChar.startNotifications();
+                        txChar.addEventListener('characteristicvaluechanged', (e) => this.handleDataReceived(e));
+                        subscribed += 1;
+                    } catch (innerErr) {
+                        console.warn('[micro:bit] 無法訂閱 ' + uuid + '：', innerErr);
+                    }
+                }
+
+                if (subscribed === 0) {
+                    throw new Error('電池／連線可能不穩，未能訂閱藍牙通知');
+                }
+
+                this.updateStatus('✅ 藍牙已連接（等待 micro:bit 指令）', 'success');
+                btnConnect.disabled = true;
+                btnConnect.textContent = '已連接 micro:bit';
+                hideNotice();
+
+            } catch (err) {
+                console.error('Bluetooth Error:', err);
+                const name = err && err.name ? err.name : '';
+                let reason = '請確認 micro:bit 已開啟電源並在附近，然後再試一次';
+                if (name === 'NotFoundError') {
+                    reason = '未選擇裝置或找不到 micro:bit（請在彈出清單選擇 BBC micro:bit）';
+                } else if (name === 'SecurityError') {
+                    reason = '需要 HTTPS 或 localhost 才可使用 Web Bluetooth';
+                } else if (name === 'NotAllowedError') {
+                    reason = '已取消藍牙配對權限';
+                } else if (err && err.message) {
+                    reason = err.message;
+                }
+                this.updateStatus('❌ 藍牙連接失敗：' + reason + '。未連接時仍可用模式按鈕或 D / E / F 玩。', 'error');
+                if (this.device && this.device.gatt && this.device.gatt.connected) {
+                    try { this.device.gatt.disconnect(); } catch (ignore) {}
+                }
+                this.device = null;
+                btnConnect.disabled = false;
+                btnConnect.textContent = '重新連接 micro:bit（藍牙）';
+            }
+        },
+
+        onDisconnected: function () {
+            this.device = null;
+            this.buffer = '';
+            btnConnect.disabled = false;
+            btnConnect.textContent = '重新連接 micro:bit（藍牙）';
+            this.updateStatus('⚠️ 藍牙已斷開連接（可重新連接，或用按鈕 / D E F 切換模式）', 'warn');
+        },
+
+        handleDataReceived: function (event) {
+            const value = event.target.value;
+            if (!value) return;
+
+            let text = '';
+            try {
+                text = new TextDecoder('utf-8').decode(value).toLowerCase();
+            } catch (err) {
+                // 極少數舊環境不支援 TextDecoder：逐 byte 轉字元
+                for (let i = 0; i < value.length; i++) {
+                    text += String.fromCharCode(value.getUint8(i));
+                }
+                text = text.toLowerCase();
+            }
+
+            // micro:bit 以字串（通常帶換行）送出 draw / erase / float；
+            // 使用緩衝區組合可能被拆分到多個 notification 的片段。
+            this.buffer = (this.buffer + text).slice(-64);
+
+            const drawIndex = this.buffer.lastIndexOf('draw');
+            const eraseIndex = this.buffer.lastIndexOf('erase');
+            const floatIndex = this.buffer.lastIndexOf('float');
+            const maxIndex = Math.max(drawIndex, eraseIndex, floatIndex);
+
+            if (maxIndex >= 0) {
+                let command = 'float';
+                if (maxIndex === drawIndex) command = 'draw';
+                else if (maxIndex === eraseIndex) command = 'erase';
+                this.buffer = '';
+                setMode(command, 'bluetooth');
+            }
+        }
+    };
+
+    btnConnect.addEventListener('click', function () {
+        uBitManager.connect();
+    });
+
+    // 檢查 Web Bluetooth 支援（不支援亦不影響手勢畫畫）
+    if (!('bluetooth' in navigator)) {
+        uBitManager.updateStatus('⚠️ 此瀏覽器不支援 Web Bluetooth（請用電腦版 Chrome / Edge）。冇 micro:bit 可用下方模式按鈕或 D / E / F。', 'warn');
+        btnConnect.disabled = true;
+        btnConnect.textContent = '此瀏覽器不支援藍牙';
+    } else if (!window.isSecureContext) {
+        uBitManager.updateStatus('⚠️ 非 HTTPS 環境：Web Bluetooth 只可在 HTTPS 或 localhost 使用', 'warn');
+    }
+
+    // =========================================================================
+    // MediaPipe 手部追蹤與畫布繪製邏輯
+    // =========================================================================
+    function drawFingertip(currentX, currentY) {
+        uiCtx.beginPath();
+        uiCtx.arc(currentX, currentY, 12, 0, Math.PI * 2);
+        uiCtx.fillStyle = (currentMode === 'draw') ? 'blue' : (currentMode === 'erase' ? 'red' : 'gray');
+        uiCtx.fill();
+        uiCtx.lineWidth = 2;
+        uiCtx.strokeStyle = 'white';
+        uiCtx.stroke();
+
+        // 擦除模式時額外顯示 30px 擦除範圍，方便對位
+        if (currentMode === 'erase') {
+            uiCtx.beginPath();
+            uiCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
+            uiCtx.lineWidth = 2;
+            uiCtx.strokeStyle = 'rgba(220, 38, 38, 0.85)';
+            uiCtx.setLineDash([5, 5]);
+            uiCtx.stroke();
+            uiCtx.setLineDash([]);
+        }
+    }
+
+    function onResults(results) {
+        uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+            const landmarks = results.multiHandLandmarks[0];
+
+            // 1. 半透明手部骨架
+            uiCtx.save();
+            uiCtx.globalAlpha = 0.5;
+            drawConnectors(uiCtx, landmarks, HAND_CONNECTIONS, { color: '#00FF00', lineWidth: 3 });
+            drawLandmarks(uiCtx, landmarks, { color: '#FF0000', lineWidth: 1, radius: 2 });
+            uiCtx.restore();
+
+            // 2. 食指指尖（第 8 個節點）
+            const indexFinger = landmarks[8];
+            const currentX = indexFinger.x * uiCanvas.width;
+            const currentY = indexFinger.y * uiCanvas.height;
+
+            // 3. 指尖圓形提示點
+            drawFingertip(currentX, currentY);
+
+            // 4. 依模式更新底層畫布
+            if (currentMode === 'draw') {
+                if (lastDrawPoint) {
+                    drawCtx.save();
+                    drawCtx.globalCompositeOperation = 'source-over';
+                    drawCtx.beginPath();
+                    drawCtx.moveTo(lastDrawPoint.x, lastDrawPoint.y);
+                    drawCtx.lineTo(currentX, currentY);
+                    drawCtx.strokeStyle = 'blue';
+                    drawCtx.lineWidth = 6;
+                    drawCtx.lineCap = 'round';
+                    drawCtx.lineJoin = 'round';
+                    drawCtx.stroke();
+                    drawCtx.restore();
+                }
+            } else if (currentMode === 'erase') {
+                drawCtx.save();
+                // destination-out 將已畫區域變成透明，達到橡皮擦效果
+                drawCtx.globalCompositeOperation = 'destination-out';
+                drawCtx.beginPath();
+                drawCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
+                drawCtx.fill();
+                drawCtx.restore();
+            }
+            // float：不對底層畫布做任何事
+
+            lastDrawPoint = { x: currentX, y: currentY };
+        } else {
+            // 沒有手時清除上一點，避免手重新出現時拉出直線
+            lastDrawPoint = null;
+        }
+    }
+
+    // =========================================================================
+    // 啟動鏡頭與 MediaPipe Hands（含友善錯誤處理）
+    // =========================================================================
+    function startTracking() {
+        if (typeof Hands === 'undefined' || typeof Camera === 'undefined' ||
+            typeof drawConnectors === 'undefined' || typeof drawLandmarks === 'undefined' ||
+            typeof HAND_CONNECTIONS === 'undefined') {
+            showNotice(
+                '手部追蹤模型載入失敗',
+                '未能從 CDN 載入 MediaPipe 模組，請檢查網絡連線後重新載入。模式按鈕與藍牙面板仍可使用。',
+                'error',
+                { retry: true }
+            );
+            return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showNotice(
+                '無法開啟相機',
+                '此瀏覽器或環境不支援相機存取（需要 HTTPS 或 localhost）。請改用電腦版 Chrome / Edge 開啟本頁。',
+                'error',
+                { retry: true }
+            );
+            return;
+        }
+
+        let hands;
+        let camera;
+        try {
+            hands = new Hands({
+                locateFile: function (file) {
+                    return 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/' + file;
+                }
+            });
+
+            hands.setOptions({
+                maxNumHands: 1,          // 只追蹤一隻手，符合單筆畫畫邏輯
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.7
+            });
+
+            hands.onResults(onResults);
+
+            camera = new Camera(videoElement, {
+                onFrame: async function () {
+                    try {
+                        await hands.send({ image: videoElement });
+                    } catch (frameErr) {
+                        console.warn('Hands frame error:', frameErr);
+                    }
+                },
+                width: 1280,
+                height: 720
+            });
+        } catch (setupErr) {
+            console.error('MediaPipe init error:', setupErr);
+            showNotice(
+                '手部追蹤初始化失敗',
+                'MediaPipe Hands 未能啟動，請重新載入本頁；模式按鈕與鍵盤快捷仍可使用。',
+                'error',
+                { retry: true }
+            );
+            return;
+        }
+
+        let cameraStarted = false;
+        Promise.resolve()
+            .then(function () { return camera.start(); })
+            .then(function () {
+                cameraStarted = true;
+                hideNotice();
+            })
+            .catch(function (err) {
+                console.error('Camera error:', err);
+                if (cameraStarted) return;
+                const name = err && err.name ? err.name : '';
+                let detail = '請確認瀏覽器已允許使用相機，然後重新載入本頁。';
+                if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+                    detail = '相機權限被拒。請點擊網址列左側的相機圖示 → 允許，然後重新載入本頁。';
+                } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+                    detail = '找不到相機裝置，請確認電腦已接上或啟用 webcam，然後重新載入本頁。';
+                } else if (name === 'NotReadableError') {
+                    detail = '相機正被其他程式使用中（例如 Zoom / Teams），請關閉後重新載入本頁。';
+                } else if (err && err.message) {
+                    detail = '相機錯誤：' + err.message + '。請允許相機權限後重新載入本頁。';
+                }
+                showNotice('無法開啟相機', detail, 'error', { retry: true });
+            });
+    }
+
+    window.addEventListener('error', function (event) {
+        console.warn('Page runtime error:', event.error || event.message);
+    });
+
+    startTracking();
+})();
+</script>
+</body>
+</html>
