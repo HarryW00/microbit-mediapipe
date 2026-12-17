@@ -1,6 +1,6 @@
 # micro:bit Tilt Controller（體感 tilt 控制畫布）
 
-配合 repo 根目錄的 [`index.html`](../index.html) 使用：沒有 webcam 時，用 micro:bit 的加速度計（左右／前後傾斜）當 joystick 控制畫布游標，再用按鈕切換畫畫、擦除、懸浮模式。
+配合 repo 根目錄的 [`index.html`](../index.html) 使用：沒有 webcam 時，用 micro:bit 的加速度計（左右／前後傾斜）當 joystick 控制畫布游標，再用按鈕切換畫畫、擦除、懸浮模式。Tilt 虛擬游標只在無相機的 Pointer Mode 啟用；有相機時以 MediaPipe 手勢追蹤為主，`move` 不會移動游標，但 Button A／B／Shake 的 `draw`／`erase`／`float`／`undo`／`clear` 仍會控制網頁。
 
 > 原有 `share/L7_mediapipe-pen-controller(bluetooth).hex` 完全沒有改動，仍然可以向後相容使用（只發送無換行的 `draw` / `erase` / `float`）。
 
@@ -18,8 +18,8 @@
 
 | 動作 | 功能 |
 | --- | --- |
-| 左右傾斜（X 軸） | 控制游標左右移動（向哪邊傾斜就向哪邊移動，速度與傾斜幅度成正比） |
-| 前後傾斜（Y 軸） | 控制游標上下移動（向前／向上傾斜＝向上，向後／向下傾斜＝向下） |
+| 左右傾斜（X 軸） | 控制游標左右移動（`+X` 視覺向右，速度與傾斜幅度成正比） |
+| 前後傾斜（Y 軸） | 控制游標上下移動（`-Y` 視覺向上；如實際握持方向相反可改 `X_SIGN`／`Y_SIGN`） |
 | Button A | 循環切換模式：`float`（懸浮）→ `draw`（畫畫）→ `erase`（擦除）→ `float`；LED icon：Square = Float、Diamond = Draw、SmallDiamond = Erase |
 | Button B | Undo（復原上一筆） |
 | Shake | Clear（清空畫布，內建 1.5 秒防誤觸冷卻） |
@@ -65,4 +65,4 @@ Characteristic：`6e400002-...`（原版監聽）／`6e400003-...`（Nordic TX f
 2. 把 `microbit/microbit-tilt-controller.hex` 拖到 `MICROBIT` 磁碟。
 3. 黃色指示燈閃爍完成後會自動重啟，即可在網頁按「連接 micro:bit（藍牙）」使用。
 
-> 如 repo 未附 `.hex`（例如未成功編譯），可用上面 MakeCode 步驟自行下載；網頁端所有 protocol 均已配合本專案。
+> Repo 已附已編譯的 `microbit/microbit-tilt-controller.hex`；如想修改 firmware，可用上述 MakeCode 步驟重新下載 `.hex`。
