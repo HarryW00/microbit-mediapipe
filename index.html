@@ -25,6 +25,9 @@
             --draw: #2563eb;
             --erase: #dc2626;
             --float: #475569;
+            --skeleton-connector: #94a3b8;
+            --skeleton-landmark: #3b82f6;
+            --cursor-ring: #ffffff;
             --ok: #15803d;
             --warn: #b45309;
             --err: #b91c1c;
@@ -46,6 +49,37 @@
             -webkit-font-smoothing: antialiased;
         }
 
+        body.ar-mode {
+            background: #0b1220;
+        }
+
+        /* AR Mirror Mode：全螢幕鏡像 live webcam 背景（置於畫布後方） */
+        .ar-backdrop {
+            position: absolute;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            transform: scaleX(-1);
+            z-index: 0;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            filter: brightness(0.55) saturate(0.9) contrast(1.02);
+            transition: opacity 0.2s ease;
+            background: #0b1220;
+        }
+
+        body.ar-mode .ar-backdrop {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* AR 模式下隱藏多餘的角落 webcam 預覽 */
+        body.ar-mode .preview {
+            display: none;
+        }
+
         /* 全螢幕畫布：水平鏡像（照鏡子直覺） */
         .fullscreen-canvas {
             position: absolute;
@@ -65,7 +99,7 @@
             pointer-events: none;
         }
 
-        /* 右上角 Webcam 原始影像（縮小、固定、鏡像） */
+        /* 右上角 Webcam 原始影像（縮小、固定、鏡像；16:9 對齊 1280x720 feed） */
         .preview {
             position: absolute;
             top: 20px;
@@ -83,7 +117,7 @@
             display: block;
             width: 100%;
             height: auto;
-            aspect-ratio: 4 / 3;
+            aspect-ratio: 16 / 9;
             object-fit: cover;
             transform: scaleX(-1);
             background: #000;
@@ -108,8 +142,8 @@
             top: 20px;
             left: 20px;
             z-index: 10;
-            width: min(310px, calc(100vw - 40px));
-            max-height: calc(100vh - 40px);
+            width: 310px;
+            max-height: calc(100vh - 80px);
             overflow-y: auto;
             padding: 18px;
             border-radius: var(--radius);
@@ -117,6 +151,17 @@
             border: 1px solid var(--panel-border);
             box-shadow: var(--shadow);
             backdrop-filter: blur(12px);
+        }
+
+        .panel.collapsed {
+            padding-bottom: 14px;
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
         }
 
         .panel h1 {
@@ -138,6 +183,32 @@
             flex: none;
         }
 
+        .icon-btn {
+            flex: none;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            line-height: 1;
+            color: #475569;
+            background: #f1f5f9;
+            border-color: #e2e8f0;
+        }
+
+        .icon-btn:hover { background: #e2e8f0; color: #0f172a; }
+
+        .icon-btn .chevron {
+            display: inline-block;
+            transition: transform 0.15s ease;
+        }
+
+        .icon-btn[aria-expanded="false"] .chevron {
+            transform: rotate(-90deg);
+        }
+
         .subtitle {
             margin: 4px 0 14px;
             font-size: 0.78rem;
@@ -150,7 +221,7 @@
             font-weight: 700;
             letter-spacing: 0.08em;
             color: var(--muted);
-            margin: 14px 0 6px;
+            margin: 12px 0 6px;
             text-transform: uppercase;
         }
 
@@ -271,36 +342,51 @@
         .mode-btn[data-mode="erase"].active small,
         .mode-btn[data-mode="float"].active small { color: inherit; opacity: 0.85; }
 
-        #mode-display {
-            margin-top: 10px;
-            padding: 10px 12px;
-            border-radius: 10px;
-            font-size: 0.95rem;
-            font-weight: 800;
-            text-align: center;
-            letter-spacing: 0.02em;
-            background: #f1f5f9;
-            color: var(--float);
-            border: 1px solid var(--float);
-            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-        }
-
-        #mode-display.mode-draw { background: #eff6ff; color: var(--draw); border-color: var(--draw); }
-        #mode-display.mode-erase { background: #fef2f2; color: var(--erase); border-color: var(--erase); }
-        #mode-display.mode-float { background: #f1f5f9; color: var(--float); border-color: var(--float); }
-
-        .btn-ghost {
+        .btn-toggle {
             width: 100%;
             margin-top: 10px;
             padding: 9px 12px;
             font-size: 0.82rem;
+            font-weight: 700;
+            color: #334155;
+            background: #fff;
+            border-color: #cbd5e1;
+        }
+
+        .btn-toggle:hover { background: #f8fafc; border-color: #94a3b8; }
+
+        .btn-toggle[aria-pressed="true"] {
+            background: #0f172a;
+            color: #f8fafc;
+            border-color: #0f172a;
+        }
+
+        .action-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .btn-ghost {
+            width: 100%;
+            padding: 9px 10px;
+            font-size: 0.8rem;
             font-weight: 700;
             color: #475569;
             background: #fff;
             border-color: #cbd5e1;
         }
 
-        .btn-ghost:hover { background: #f8fafc; border-color: #94a3b8; }
+        .btn-ghost:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+
+        .btn-ghost:disabled {
+            color: #94a3b8;
+            background: #f8fafc;
+            border-color: #e2e8f0;
+            cursor: not-allowed;
+        }
+
+        .btn-ghost.action-wide { grid-column: 1 / -1; }
 
         /* 底部操作提示 */
         .hint-bar {
@@ -309,7 +395,7 @@
             bottom: 18px;
             transform: translateX(-50%);
             z-index: 10;
-            max-width: min(860px, calc(100vw - 32px));
+            max-width: min(900px, calc(100vw - 32px));
             padding: 9px 16px;
             border-radius: 999px;
             background: rgba(15, 23, 42, 0.72);
@@ -335,7 +421,7 @@
 
         .hint-bar .sep { opacity: 0.45; margin: 0 4px; }
 
-        /* 右上/右下角低調連結 */
+        /* 右下角低調連結 */
         .corner-links {
             position: absolute;
             right: 20px;
@@ -360,6 +446,45 @@
 
         .corner-links a:hover { background: #fff; color: #0f172a; }
 
+        /* 載入指示（非侵入式） */
+        .loading {
+            position: absolute;
+            left: 50%;
+            bottom: 64px;
+            transform: translateX(-50%);
+            z-index: 15;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            max-width: calc(100vw - 32px);
+            padding: 9px 14px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.84);
+            color: #f8fafc;
+            font-size: 0.78rem;
+            font-weight: 600;
+            line-height: 1.4;
+            text-align: center;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
+            backdrop-filter: blur(8px);
+        }
+
+        .loading.hidden { display: none; }
+
+        .spinner {
+            flex: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            border-top-color: #ffffff;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
         /* 狀態／錯誤通知橫幅（相機權限、CDN 失敗等） */
         .notice {
             position: absolute;
@@ -370,7 +495,7 @@
             display: flex;
             align-items: flex-start;
             gap: 10px;
-            width: min(520px, calc(100vw - 380px));
+            width: min(520px, calc(100vw - 420px));
             min-width: 280px;
             padding: 13px 16px;
             border-radius: 12px;
@@ -402,29 +527,111 @@
         .notice .notice-body { flex: 1; }
         .notice .notice-actions { display: flex; gap: 6px; align-items: flex-start; }
 
+        .sr-only {
+            position: absolute !important;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .spinner { animation: none; }
+            * { transition-duration: 0.01ms !important; }
+        }
+
+        /* Tablet / narrow desktop：通知改為底部 dock，避免與左上 panel、右上 preview 重疊 */
+        @media (max-width: 1199px) {
+            .panel {
+                max-height: calc(100vh - 260px);
+            }
+            .notice {
+                top: auto;
+                bottom: 64px;
+                left: 50%;
+                right: auto;
+                transform: translateX(-50%);
+                width: min(520px, calc(100vw - 32px));
+                min-width: 0;
+            }
+        }
+
         @media (max-width: 820px) {
             .panel {
                 top: 12px;
                 left: 12px;
                 width: min(270px, calc(100vw - 24px));
                 padding: 14px;
+                max-height: calc(100vh - 240px);
             }
-            .preview { top: 12px; right: 12px; width: 150px; }
+            .preview {
+                top: 12px;
+                right: 12px;
+                width: 150px;
+            }
             .hint-bar { display: none; }
             .corner-links { right: 12px; bottom: 12px; }
             .notice {
                 top: auto;
-                bottom: 56px;
+                bottom: 54px;
                 left: 12px;
                 right: 12px;
                 transform: none;
                 width: auto;
                 min-width: 0;
             }
+            .loading { bottom: 52px; }
+        }
+
+        /* 手機（例如 375px）：panel 與 preview 並排不重疊，notice 置底 */
+        @media (max-width: 640px) {
+            .panel {
+                top: 10px;
+                left: 10px;
+                width: calc(100vw - 148px);
+                padding: 12px;
+                max-height: calc(100vh - 250px);
+            }
+            .panel h1 { font-size: 1.02rem; gap: 6px; }
+            .panel h1 .dot { width: 8px; height: 8px; }
+            .icon-btn { width: 28px; height: 28px; }
+            .subtitle { margin: 4px 0 10px; font-size: 0.72rem; }
+            .section-label { margin: 10px 0 5px; font-size: 0.66rem; }
+            .btn-primary { padding: 10px 8px; font-size: 0.82rem; }
+            .status-box { padding: 8px 9px; font-size: 0.72rem; }
+            .mode-grid { gap: 6px; }
+            .mode-btn { padding: 8px 2px; font-size: 0.76rem; }
+            .mode-btn small { font-size: 0.62rem; }
+            .btn-toggle { padding: 8px 8px; font-size: 0.76rem; }
+            .action-grid { gap: 6px; }
+            .btn-ghost { padding: 8px 6px; font-size: 0.74rem; }
+            .preview {
+                top: 10px;
+                right: 10px;
+                width: 120px;
+            }
+            .preview-tag { font-size: 9px; padding: 2px 6px; left: 5px; bottom: 5px; }
+            .notice {
+                bottom: 50px;
+                left: 10px;
+                right: 10px;
+                padding: 11px 12px;
+                font-size: 0.78rem;
+            }
+            .loading { bottom: 52px; font-size: 0.72rem; padding: 8px 12px; }
+            .corner-links { right: 10px; bottom: 10px; gap: 6px; font-size: 0.68rem; }
+            .corner-links a { padding: 5px 8px; }
         }
     </style>
 </head>
-<body>
+<body data-mode="float">
+
+    <!-- AR Mirror Mode 全螢幕鏡像鏡頭背景（與 #webcam 共用同一個 MediaStream） -->
+    <video id="ar-video" class="ar-backdrop" autoplay playsinline muted aria-hidden="true"></video>
 
     <!-- 底層：畫畫與擦除痕跡 -->
     <canvas id="draw-canvas" class="fullscreen-canvas"></canvas>
@@ -438,31 +645,53 @@
         <span class="preview-tag">WEBCAM</span>
     </div>
 
+    <!-- 載入指示 -->
+    <div id="loading" class="loading" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="loading-text">正在載入 AI 手部追蹤模型與相機…</span>
+    </div>
+
     <!-- 左上角控制面板 -->
-    <aside class="panel" aria-label="控制面板">
-        <h1><span class="dot"></span>AR 手勢畫畫</h1>
-        <p class="subtitle">micro:bit × MediaPipe Hands ｜ 用食指指尖在畫面畫畫</p>
-
-        <div class="section-label">micro:bit 藍牙</div>
-        <button id="btn-connect" class="btn-primary" type="button">連接 micro:bit（藍牙）</button>
-        <div id="uBit-status" class="status-box status-default" role="status" aria-live="polite">藍牙：等待連接…</div>
-
-        <div class="section-label">繪圖模式（鍵盤 D / E / F）</div>
-        <div class="mode-grid" role="group" aria-label="繪圖模式">
-            <button class="mode-btn" type="button" data-mode="draw" aria-pressed="false">
-                Draw<small>畫畫</small><span class="key">D</span>
-            </button>
-            <button class="mode-btn" type="button" data-mode="erase" aria-pressed="false">
-                Erase<small>擦除</small><span class="key">E</span>
-            </button>
-            <button class="mode-btn" type="button" data-mode="float" aria-pressed="false">
-                Float<small>懸浮</small><span class="key">F</span>
+    <aside class="panel" id="panel" aria-label="控制面板">
+        <div class="panel-header">
+            <h1><span class="dot"></span>AR 手勢畫畫</h1>
+            <button id="btn-collapse" class="icon-btn" type="button" aria-expanded="true" aria-controls="panel-body" aria-label="收起控制面板" title="收起控制面板">
+                <span class="chevron" aria-hidden="true">▾</span>
             </button>
         </div>
-        <div id="mode-display" class="mode-float" role="status" aria-live="polite">當前模式：FLOAT（懸浮）</div>
+        <div id="panel-body">
+            <p class="subtitle">micro:bit × MediaPipe Hands ｜ 用食指指尖在畫面畫畫</p>
 
-        <button id="btn-clear" class="btn-ghost" type="button">清除畫布（C）</button>
+            <div class="section-label">micro:bit 藍牙</div>
+            <button id="btn-connect" class="btn-primary" type="button">連接 micro:bit（藍牙）</button>
+            <div id="uBit-status" class="status-box status-default" role="status" aria-live="polite">藍牙：等待連接…</div>
+
+            <div class="section-label">繪圖模式（鍵盤 D / E / F）</div>
+            <div class="mode-grid" role="group" aria-label="繪圖模式">
+                <button class="mode-btn" type="button" data-mode="draw" aria-pressed="false">
+                    Draw<small>畫畫</small><span class="key">D</span>
+                </button>
+                <button class="mode-btn" type="button" data-mode="erase" aria-pressed="false">
+                    Erase<small>擦除</small><span class="key">E</span>
+                </button>
+                <button class="mode-btn" type="button" data-mode="float" aria-pressed="false">
+                    Float<small>懸浮</small><span class="key">F</span>
+                </button>
+            </div>
+
+            <button id="btn-ar" class="btn-toggle" type="button" aria-pressed="false">AR 鏡頭背景：關閉（V）</button>
+
+            <div class="section-label">畫布操作（Z / C / S）</div>
+            <div class="action-grid">
+                <button id="btn-undo" class="btn-ghost" type="button" disabled>復原（Z）</button>
+                <button id="btn-clear" class="btn-ghost" type="button">清除（C）</button>
+                <button id="btn-download" class="btn-ghost action-wide" type="button">下載圖片 PNG（S）</button>
+            </div>
+        </div>
     </aside>
+
+    <!-- 螢幕閱讀器用的模式播報（視覺上由 mode-grid active / aria-pressed 呈現） -->
+    <div id="mode-announce" class="sr-only" role="status" aria-live="polite">當前模式：FLOAT（懸浮）</div>
 
     <!-- 錯誤／狀態通知 -->
     <div id="notice" class="notice hidden" role="alert">
@@ -480,9 +709,9 @@
     <div class="hint-bar">
         允許相機 · 用食指指尖畫畫
         <span class="sep">|</span>
-        冇 micro:bit 可用按鈕或 <kbd>D</kbd><kbd>E</kbd><kbd>F</kbd> 切換
+        <kbd>D</kbd> Draw <kbd>E</kbd> Erase <kbd>F</kbd> Float
         <span class="sep">|</span>
-        藍牙建議用電腦版 Chrome / Edge
+        <kbd>V</kbd> AR 背景 <kbd>Z</kbd> 復原 <kbd>C</kbd> 清除 <kbd>S</kbd> 下載 PNG
     </div>
 
     <!-- 角落低調連結 -->
@@ -501,20 +730,58 @@
     // 基本元素與狀態
     // =========================================================================
     const videoElement = document.getElementById('webcam');
+    const arVideoElement = document.getElementById('ar-video');
     const drawCanvas = document.getElementById('draw-canvas');
     const drawCtx = drawCanvas.getContext('2d');
     const uiCanvas = document.getElementById('ui-canvas');
     const uiCtx = uiCanvas.getContext('2d');
-    const modeDisplay = document.getElementById('mode-display');
     const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
+    const modeAnnounce = document.getElementById('mode-announce');
+    const panel = document.getElementById('panel');
+    const panelBody = document.getElementById('panel-body');
+    const btnCollapse = document.getElementById('btn-collapse');
     const btnConnect = document.getElementById('btn-connect');
     const btnClear = document.getElementById('btn-clear');
+    const btnUndo = document.getElementById('btn-undo');
+    const btnDownload = document.getElementById('btn-download');
+    const btnAr = document.getElementById('btn-ar');
     const uBitStatus = document.getElementById('uBit-status');
+    const loadingEl = document.getElementById('loading');
     const noticeEl = document.getElementById('notice');
     const noticeTitle = document.getElementById('notice-title');
     const noticeText = document.getElementById('notice-text');
     const noticeRetry = document.getElementById('notice-retry');
     const noticeClose = document.getElementById('notice-close');
+
+    // 由 :root CSS custom properties 讀取 palette（Canvas 與 UI 使用同一組顏色）
+    const rootStyles = getComputedStyle(document.documentElement);
+    function readCssVar(name, fallback) {
+        const value = rootStyles.getPropertyValue(name).trim();
+        return value || fallback;
+    }
+    const palette = {
+        draw: readCssVar('--draw', '#2563eb'),
+        erase: readCssVar('--erase', '#dc2626'),
+        float: readCssVar('--float', '#475569'),
+        skeletonConnector: readCssVar('--skeleton-connector', '#94a3b8'),
+        skeletonLandmark: readCssVar('--skeleton-landmark', '#3b82f6'),
+        cursorRing: readCssVar('--cursor-ring', '#ffffff')
+    };
+
+    // 將 #rrggbb 轉為 rgba，用於 glow / ring 的透明度
+    function withAlpha(color, alpha) {
+        const hex = String(color || '').trim();
+        const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex);
+        if (!match) return hex;
+        let h = match[1];
+        if (h.length === 3) {
+            h = h.split('').map(function (c) { return c + c; }).join('');
+        }
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+    }
 
     const MODE_INFO = {
         draw:  { label: 'Draw',  zh: '畫畫' },
@@ -522,14 +789,27 @@
         float: { label: 'Float', zh: '懸浮' }
     };
 
+    const SMOOTHING_FACTOR = 0.45; // 食指指尖 EMA 平滑係數
+    const MAX_UNDO_STEPS = 10;     // 至少保留 5 步，實際保留 10 步
+
     let currentMode = 'float'; // 初始模式與原版一致：float
     let lastDrawPoint = null;  // 上一個畫筆位置，用於連續線條
+    let smoothedPoint = null;  // EMA 平滑後的指尖位置
+    let strokeActive = false;  // 是否已為目前這一筆捕捉 undo snapshot
+    let hasFirstFrame = false; // 首個 MediaPipe frame 是否已到達（隱藏 loading）
+    let arMode = false;        // AR Mirror Mode 是否開啟
+    const undoStack = [];      // 輕量 canvas snapshot stack
 
     // =========================================================================
-    // 通知橫幅（不讓錯誤令頁面白屏或 crash）
+    // Loading 與通知橫幅（不讓錯誤令頁面白屏或 crash）
     // =========================================================================
+    function hideLoading() {
+        if (loadingEl) loadingEl.classList.add('hidden');
+    }
+
     function showNotice(title, text, type, options) {
         const opts = options || {};
+        hideLoading();
         noticeTitle.textContent = title;
         noticeText.textContent = text;
         noticeEl.className = 'notice' + (type ? ' notice-' + type : '');
@@ -568,6 +848,117 @@
     resizeCanvas();
 
     // =========================================================================
+    // 繪圖狀態、EMA 平滑、Undo snapshot stack
+    // =========================================================================
+    function resetDrawingState() {
+        lastDrawPoint = null;
+        smoothedPoint = null;
+        strokeActive = false;
+    }
+
+    function updateUndoButton() {
+        if (!btnUndo) return;
+        btnUndo.disabled = undoStack.length === 0;
+    }
+
+    function pushUndoSnapshot() {
+        if (drawCanvas.width === 0 || drawCanvas.height === 0) return;
+        const snapshot = document.createElement('canvas');
+        snapshot.width = drawCanvas.width;
+        snapshot.height = drawCanvas.height;
+        snapshot.getContext('2d').drawImage(drawCanvas, 0, 0);
+        undoStack.push(snapshot);
+        while (undoStack.length > MAX_UNDO_STEPS) {
+            undoStack.shift();
+        }
+        updateUndoButton();
+    }
+
+    function undo() {
+        if (undoStack.length === 0) return;
+        const snapshot = undoStack.pop();
+        drawCtx.save();
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        drawCtx.drawImage(snapshot, 0, 0, drawCanvas.width, drawCanvas.height);
+        drawCtx.restore();
+        uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+        resetDrawingState();
+        updateUndoButton();
+    }
+
+    function clearCanvas() {
+        // 清除前先捕捉 snapshot，方便按 Z 復原
+        pushUndoSnapshot();
+        drawCtx.save();
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        drawCtx.restore();
+        uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+        resetDrawingState();
+    }
+
+    // =========================================================================
+    // PNG 匯出：白底（或 AR mode 的鏡像 video frame），不包含 #ui-canvas 骨架
+    // =========================================================================
+    function exportPng() {
+        if (drawCanvas.width === 0 || drawCanvas.height === 0) return null;
+
+        const out = document.createElement('canvas');
+        out.width = drawCanvas.width;
+        out.height = drawCanvas.height;
+        const outCtx = out.getContext('2d');
+
+        const hasVideoFrame = videoElement.readyState >= 2 &&
+            videoElement.videoWidth > 0 && videoElement.videoHeight > 0;
+
+        if (arMode && hasVideoFrame) {
+            // 以 cover 方式填滿畫布，並水平鏡像（與 AR Mirror Mode 一致）
+            const vw = videoElement.videoWidth;
+            const vh = videoElement.videoHeight;
+            const scale = Math.max(out.width / vw, out.height / vh);
+            const dw = vw * scale;
+            const dh = vh * scale;
+            const dx = (out.width - dw) / 2;
+            const dy = (out.height - dh) / 2;
+
+            outCtx.save();
+            outCtx.translate(out.width, 0);
+            outCtx.scale(-1, 1);
+            outCtx.drawImage(videoElement, dx, dy, dw, dh);
+            outCtx.restore();
+
+            // 與畫面一致的溫和 dimming，令筆觸突出
+            outCtx.fillStyle = 'rgba(11, 18, 32, 0.32)';
+            outCtx.fillRect(0, 0, out.width, out.height);
+        } else {
+            // Whiteboard Mode：乾淨白色背景
+            outCtx.fillStyle = '#ffffff';
+            outCtx.fillRect(0, 0, out.width, out.height);
+        }
+
+        // 只合成底層畫作，不包含 #ui-canvas 的骨架／指尖 cursor overlay
+        outCtx.drawImage(drawCanvas, 0, 0, out.width, out.height);
+
+        let dataUrl;
+        try {
+            dataUrl = out.toDataURL('image/png');
+        } catch (err) {
+            console.error('PNG export error:', err);
+            showNotice('匯出失敗', '未能產生 PNG 圖片，請再試一次。', 'error');
+            return null;
+        }
+
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = 'microbit-mediapipe-drawing.png';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        return dataUrl;
+    }
+
+    // =========================================================================
     // 模式切換：藍牙指令、畫面按鈕、鍵盤快捷共用同一套邏輯
     // =========================================================================
     function setMode(mode, source) {
@@ -577,13 +968,16 @@
         currentMode = mode;
 
         if (previousMode !== mode) {
-            // 切換模式時中斷上一筆連線，避免瞬間拉出長直線
-            lastDrawPoint = null;
+            // 切換模式時 reset smoothing / 上一筆連線，避免線條跨越畫面
+            resetDrawingState();
         }
 
-        const info = MODE_INFO[mode];
-        modeDisplay.textContent = '當前模式：' + info.label.toUpperCase() + '（' + info.zh + '）';
-        modeDisplay.className = 'mode-' + mode;
+        if (modeAnnounce) {
+            const info = MODE_INFO[mode];
+            modeAnnounce.textContent = '當前模式：' + info.label.toUpperCase() + '（' + info.zh + '）';
+        }
+
+        document.body.dataset.mode = mode;
 
         modeButtons.forEach(function (btn) {
             const active = btn.getAttribute('data-mode') === mode;
@@ -602,6 +996,58 @@
         });
     });
 
+    // =========================================================================
+    // AR Mirror Mode toggle（按鈕 + V 鍵）
+    // =========================================================================
+    function syncArVideoStream() {
+        if (!arVideoElement) return;
+        const stream = videoElement.srcObject;
+        if (stream && arVideoElement.srcObject !== stream) {
+            arVideoElement.srcObject = stream;
+            const playPromise = arVideoElement.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(function () {});
+            }
+        }
+    }
+
+    function setArMode(enabled) {
+        arMode = !!enabled;
+        document.body.classList.toggle('ar-mode', arMode);
+        btnAr.setAttribute('aria-pressed', arMode ? 'true' : 'false');
+        btnAr.textContent = arMode ? 'AR 鏡頭背景：開啟（V）' : 'AR 鏡頭背景：關閉（V）';
+        if (arMode) {
+            syncArVideoStream();
+        }
+    }
+
+    btnAr.addEventListener('click', function () {
+        setArMode(!arMode);
+    });
+
+    // =========================================================================
+    // 可摺疊控制面板
+    // =========================================================================
+    function setPanelCollapsed(collapsed) {
+        panel.classList.toggle('collapsed', collapsed);
+        panelBody.hidden = collapsed;
+        btnCollapse.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        const label = collapsed ? '展開控制面板' : '收起控制面板';
+        btnCollapse.setAttribute('aria-label', label);
+        btnCollapse.title = label;
+    }
+
+    btnCollapse.addEventListener('click', function () {
+        setPanelCollapsed(btnCollapse.getAttribute('aria-expanded') === 'true');
+    });
+
+    btnClear.addEventListener('click', clearCanvas);
+    btnUndo.addEventListener('click', undo);
+    btnDownload.addEventListener('click', exportPng);
+
+    // =========================================================================
+    // 鍵盤快捷：D / E / F 模式、V AR 背景、Z 復原、C 清除、S 下載 PNG
+    // =========================================================================
     document.addEventListener('keydown', function (event) {
         if (event.metaKey || event.ctrlKey || event.altKey) return;
         const target = event.target;
@@ -610,29 +1056,28 @@
         }
 
         const key = (event.key || '').toLowerCase();
+        if (event.repeat && (key === 'v' || key === 'z' || key === 'c' || key === 's')) return;
+
         if (key === 'd') {
             setMode('draw', 'keyboard');
         } else if (key === 'e') {
             setMode('erase', 'keyboard');
         } else if (key === 'f') {
             setMode('float', 'keyboard');
+        } else if (key === 'v') {
+            setArMode(!arMode);
+        } else if (key === 'z') {
+            undo();
         } else if (key === 'c') {
             clearCanvas();
+        } else if (key === 's') {
+            exportPng();
         }
     });
 
-    function clearCanvas() {
-        drawCtx.save();
-        drawCtx.globalCompositeOperation = 'source-over';
-        drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
-        drawCtx.restore();
-        lastDrawPoint = null;
-    }
-
-    btnClear.addEventListener('click', clearCanvas);
-
-    // 初始化模式顯示
+    // 初始化模式顯示與 undo 按鈕
     setMode('float', 'init');
+    updateUndoButton();
 
     // =========================================================================
     // micro:bit Web Bluetooth 模組
@@ -784,12 +1229,32 @@
     // MediaPipe 手部追蹤與畫布繪製邏輯
     // =========================================================================
     function drawFingertip(currentX, currentY) {
+        const color = currentMode === 'draw' ? palette.draw
+            : (currentMode === 'erase' ? palette.erase : palette.float);
+
+        // 柔和外圈 glow：令指尖在畫作與 AR 背景上都清楚可見
+        const glow = uiCtx.createRadialGradient(currentX, currentY, 4, currentX, currentY, 28);
+        glow.addColorStop(0, withAlpha(color, 0.38));
+        glow.addColorStop(1, withAlpha(color, 0));
+        uiCtx.beginPath();
+        uiCtx.arc(currentX, currentY, 28, 0, Math.PI * 2);
+        uiCtx.fillStyle = glow;
+        uiCtx.fill();
+
+        // 柔和外圈
+        uiCtx.beginPath();
+        uiCtx.arc(currentX, currentY, 18, 0, Math.PI * 2);
+        uiCtx.lineWidth = 2;
+        uiCtx.strokeStyle = withAlpha(color, 0.45);
+        uiCtx.stroke();
+
+        // 主提示點
         uiCtx.beginPath();
         uiCtx.arc(currentX, currentY, 12, 0, Math.PI * 2);
-        uiCtx.fillStyle = (currentMode === 'draw') ? 'blue' : (currentMode === 'erase' ? 'red' : 'gray');
+        uiCtx.fillStyle = color;
         uiCtx.fill();
         uiCtx.lineWidth = 2;
-        uiCtx.strokeStyle = 'white';
+        uiCtx.strokeStyle = palette.cursorRing;
         uiCtx.stroke();
 
         // 擦除模式時額外顯示 30px 擦除範圍，方便對位
@@ -797,7 +1262,7 @@
             uiCtx.beginPath();
             uiCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
             uiCtx.lineWidth = 2;
-            uiCtx.strokeStyle = 'rgba(220, 38, 38, 0.85)';
+            uiCtx.strokeStyle = withAlpha(palette.erase, 0.9);
             uiCtx.setLineDash([5, 5]);
             uiCtx.stroke();
             uiCtx.setLineDash([]);
@@ -805,27 +1270,59 @@
     }
 
     function onResults(results) {
+        // 首個成功 MediaPipe frame：隱藏 cold-start loading
+        if (!hasFirstFrame) {
+            hasFirstFrame = true;
+            hideLoading();
+        }
+        syncArVideoStream();
+
         uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
 
         if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
             const landmarks = results.multiHandLandmarks[0];
 
-            // 1. 半透明手部骨架
+            // 1. 低調半透明手部骨架（slate connectors / blue landmarks）
             uiCtx.save();
-            uiCtx.globalAlpha = 0.5;
-            drawConnectors(uiCtx, landmarks, HAND_CONNECTIONS, { color: '#00FF00', lineWidth: 3 });
-            drawLandmarks(uiCtx, landmarks, { color: '#FF0000', lineWidth: 1, radius: 2 });
+            uiCtx.globalAlpha = 0.55;
+            drawConnectors(uiCtx, landmarks, HAND_CONNECTIONS, {
+                color: palette.skeletonConnector,
+                lineWidth: 3
+            });
+            uiCtx.globalAlpha = 0.7;
+            drawLandmarks(uiCtx, landmarks, {
+                color: palette.skeletonLandmark,
+                lineWidth: 1,
+                radius: 2
+            });
             uiCtx.restore();
 
-            // 2. 食指指尖（第 8 個節點）
+            // 2. 食指指尖（第 8 個節點）＋ EMA 平滑
             const indexFinger = landmarks[8];
-            const currentX = indexFinger.x * uiCanvas.width;
-            const currentY = indexFinger.y * uiCanvas.height;
+            const rawX = indexFinger.x * uiCanvas.width;
+            const rawY = indexFinger.y * uiCanvas.height;
+
+            if (!smoothedPoint) {
+                smoothedPoint = { x: rawX, y: rawY };
+            } else {
+                smoothedPoint.x += (rawX - smoothedPoint.x) * SMOOTHING_FACTOR;
+                smoothedPoint.y += (rawY - smoothedPoint.y) * SMOOTHING_FACTOR;
+            }
+            const currentX = smoothedPoint.x;
+            const currentY = smoothedPoint.y;
 
             // 3. 指尖圓形提示點
             drawFingertip(currentX, currentY);
 
-            // 4. 依模式更新底層畫布
+            // 4. 每一筆（stroke / erase）開始前捕捉 undo snapshot
+            if (currentMode === 'draw' || currentMode === 'erase') {
+                if (!strokeActive) {
+                    pushUndoSnapshot();
+                    strokeActive = true;
+                }
+            }
+
+            // 5. 依模式更新底層畫布
             if (currentMode === 'draw') {
                 if (lastDrawPoint) {
                     drawCtx.save();
@@ -833,7 +1330,7 @@
                     drawCtx.beginPath();
                     drawCtx.moveTo(lastDrawPoint.x, lastDrawPoint.y);
                     drawCtx.lineTo(currentX, currentY);
-                    drawCtx.strokeStyle = 'blue';
+                    drawCtx.strokeStyle = palette.draw;
                     drawCtx.lineWidth = 6;
                     drawCtx.lineCap = 'round';
                     drawCtx.lineJoin = 'round';
@@ -848,13 +1345,15 @@
                 drawCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
                 drawCtx.fill();
                 drawCtx.restore();
+            } else {
+                // float：不對底層畫布做任何事
+                strokeActive = false;
             }
-            // float：不對底層畫布做任何事
 
             lastDrawPoint = { x: currentX, y: currentY };
         } else {
-            // 沒有手時清除上一點，避免手重新出現時拉出直線
-            lastDrawPoint = null;
+            // 沒有手時 reset smoothing / 上一點，避免手重新出現時拉出直線
+            resetDrawingState();
         }
     }
 
@@ -904,6 +1403,7 @@
 
             camera = new Camera(videoElement, {
                 onFrame: async function () {
+                    syncArVideoStream();
                     try {
                         await hands.send({ image: videoElement });
                     } catch (frameErr) {
@@ -929,6 +1429,7 @@
             .then(function () { return camera.start(); })
             .then(function () {
                 cameraStarted = true;
+                syncArVideoStream();
                 hideNotice();
             })
             .catch(function (err) {
@@ -948,6 +1449,8 @@
                 showNotice('無法開啟相機', detail, 'error', { retry: true });
             });
     }
+
+    videoElement.addEventListener('loadedmetadata', syncArVideoStream);
 
     window.addEventListener('error', function (event) {
         console.warn('Page runtime error:', event.error || event.message);
