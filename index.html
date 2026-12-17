@@ -17,21 +17,28 @@
         :root {
             --ink: #0f172a;
             --muted: #64748b;
-            --panel-bg: rgba(255, 255, 255, 0.92);
-            --panel-border: rgba(148, 163, 184, 0.35);
-            --shadow: 0 10px 30px rgba(15, 23, 42, 0.16);
+            --surface: #f8fafc;
+            --dot: rgba(148, 163, 184, 0.35);
+            --glass-bg: rgba(255, 255, 255, 0.85);
+            --glass-border: rgba(148, 163, 184, 0.28);
+            --glass-highlight: rgba(255, 255, 255, 0.7);
+            --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 8px 24px rgba(15, 23, 42, 0.10), 0 24px 56px rgba(15, 23, 42, 0.08);
             --brand: #2563eb;
             --brand-dark: #1d4ed8;
+            --ink-color: #2563eb;
+            --ink-color-soft: rgba(37, 99, 235, 0.14);
+            --brush-width: 6px;
             --draw: #2563eb;
-            --erase: #dc2626;
+            --erase: #fb7185;
             --float: #475569;
-            --skeleton-connector: #94a3b8;
-            --skeleton-landmark: #3b82f6;
+            --skeleton-connector: #64748b;
+            --skeleton-landmark: #6366f1;
             --cursor-ring: #ffffff;
             --ok: #15803d;
             --warn: #b45309;
             --err: #b91c1c;
-            --radius: 16px;
+            --ease: cubic-bezier(0.22, 1, 0.36, 1);
+            --radius: 18px;
         }
 
         * { box-sizing: border-box; }
@@ -42,15 +49,48 @@
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background: radial-gradient(circle at 50% 35%, #ffffff 0%, #eef2f7 60%, #e2e8f0 100%);
+        }
+
+        body {
+            background: var(--surface);
             color: var(--ink);
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC",
                 "Noto Sans TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
             -webkit-font-smoothing: antialiased;
         }
 
+        /* Studio Canvas Surface：24px subtle dot-grid + 柔和 peripheral vignette */
+        body::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
+            background-size: 24px 24px;
+            background-position: -1px -1px;
+            transition: opacity 0.2s ease;
+        }
+
+        body::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background: radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0) 46%, rgba(148, 163, 184, 0.20) 100%);
+            box-shadow: inset 0 0 140px rgba(148, 163, 184, 0.16);
+            transition: opacity 0.2s ease;
+        }
+
+        /* AR Mirror Mode：背景透明，只顯示全螢幕鏡像 video */
         body.ar-mode {
-            background: #0b1220;
+            background: transparent;
+        }
+
+        body.ar-mode::before,
+        body.ar-mode::after {
+            opacity: 0;
         }
 
         /* AR Mirror Mode：全螢幕鏡像 live webcam 背景（置於畫布後方） */
@@ -61,7 +101,7 @@
             height: 100vh;
             object-fit: cover;
             transform: scaleX(-1);
-            z-index: 0;
+            z-index: 1;
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
@@ -91,26 +131,29 @@
         }
 
         /* 底層畫布：保留畫畫與擦除痕跡 */
-        #draw-canvas { z-index: 1; }
+        #draw-canvas { z-index: 2; }
 
         /* 頂層畫布：即時手部骨架、指尖提示點與橡皮擦範圍 */
         #ui-canvas {
-            z-index: 2;
+            z-index: 3;
             pointer-events: none;
         }
 
-        /* 右上角 Webcam 原始影像（縮小、固定、鏡像；16:9 對齊 1280x720 feed） */
+        /* 右上角 Webcam PIP 卡（16:9 對齊 1280x720 feed） */
         .preview {
             position: absolute;
             top: 20px;
             right: 20px;
             z-index: 10;
             width: 240px;
-            border-radius: 12px;
+            padding: 4px;
+            border-radius: 14px;
             overflow: hidden;
-            border: 2px solid rgba(255, 255, 255, 0.85);
-            box-shadow: var(--shadow);
-            background: #0f172a;
+            background: rgba(15, 23, 42, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.22), 0 12px 30px rgba(15, 23, 42, 0.22);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
         }
 
         #webcam {
@@ -120,67 +163,126 @@
             aspect-ratio: 16 / 9;
             object-fit: cover;
             transform: scaleX(-1);
+            border-radius: 10px;
             background: #000;
         }
 
         .preview-tag {
             position: absolute;
-            left: 8px;
-            bottom: 8px;
+            top: 10px;
+            right: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
             padding: 3px 8px;
             border-radius: 999px;
-            background: rgba(15, 23, 42, 0.65);
+            background: rgba(15, 23, 42, 0.72);
+            border: 1px solid rgba(255, 255, 255, 0.18);
             color: #fff;
-            font-size: 11px;
-            letter-spacing: 0.04em;
-            backdrop-filter: blur(4px);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            line-height: 1.3;
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
         }
 
-        /* 左上角控制面板 */
+        .live-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: #f43f5e;
+            box-shadow: 0 0 0 3px rgba(244, 63, 94, 0.25);
+            animation: live-pulse 1.8s ease-in-out infinite;
+        }
+
+        @keyframes live-pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+
+        /* 全域按鈕與焦點樣式 */
+        button {
+            font-family: inherit;
+            cursor: pointer;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease),
+                color 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.15s var(--ease);
+        }
+
+        button:focus-visible,
+        a:focus-visible {
+            outline: 3px solid rgba(37, 99, 235, 0.42);
+            outline-offset: 2px;
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        button:disabled {
+            cursor: not-allowed;
+        }
+
+        /* =====================================================================
+           左上 Brand & Hardware Island（取代 boxy sidebar）
+           ===================================================================== */
         .panel {
             position: absolute;
             top: 20px;
             left: 20px;
             z-index: 10;
-            width: 310px;
-            max-height: calc(100vh - 80px);
-            overflow-y: auto;
-            padding: 18px;
-            border-radius: var(--radius);
-            background: var(--panel-bg);
-            border: 1px solid var(--panel-border);
-            box-shadow: var(--shadow);
-            backdrop-filter: blur(12px);
+            width: 300px;
+            max-width: calc(100vw - 40px);
+            padding: 10px 12px;
+            border-radius: 20px;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+            backdrop-filter: blur(16px) saturate(1.25);
+            -webkit-backdrop-filter: blur(16px) saturate(1.25);
         }
 
-        .panel.collapsed {
-            padding-bottom: 14px;
-        }
+        .panel.collapsed { padding-bottom: 10px; }
 
-        .panel-header {
+        .island-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 8px;
         }
 
-        .panel h1 {
-            margin: 0;
-            font-size: 1.25rem;
-            font-weight: 700;
-            letter-spacing: 0.01em;
+        .brand {
             display: flex;
             align-items: center;
             gap: 8px;
+            min-width: 0;
         }
 
-        .panel h1 .dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #3b82f6, #a855f7);
-            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
+        .brand-mark {
+            width: 28px;
+            height: 28px;
             flex: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9px;
+            color: #fff;
+            background: linear-gradient(135deg, #2563eb, #4f46e5);
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.28);
+        }
+
+        .brand-mark svg { width: 18px; height: 18px; }
+
+        .panel h1 {
+            margin: 0;
+            font-size: 1rem;
+            font-weight: 800;
+            letter-spacing: 0.01em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
         .icon-btn {
@@ -191,266 +293,489 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 0.9rem;
-            line-height: 1;
             color: #475569;
-            background: #f1f5f9;
-            border-color: #e2e8f0;
+            background: rgba(248, 250, 252, 0.75);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            border-radius: 10px;
         }
 
-        .icon-btn:hover { background: #e2e8f0; color: #0f172a; }
+        .icon-btn:hover { background: #fff; color: #0f172a; }
 
-        .icon-btn .chevron {
-            display: inline-block;
-            transition: transform 0.15s ease;
+        .icon-btn .chevron { transition: transform 0.15s var(--ease); }
+        .icon-btn[aria-expanded="false"] .chevron { transform: rotate(-90deg); }
+
+        .island-bar {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 8px;
         }
 
-        .icon-btn[aria-expanded="false"] .chevron {
-            transform: rotate(-90deg);
+        .bt-pill {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 10px;
+            border-radius: 999px;
+            background: rgba(248, 250, 252, 0.86);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            color: #334155;
+            font-size: 0.78rem;
+            font-weight: 700;
+            line-height: 1.2;
         }
+
+        .bt-pill:hover:not(:disabled) {
+            background: #fff;
+            border-color: rgba(148, 163, 184, 0.5);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+        }
+
+        .bt-pill:disabled { opacity: 0.65; }
+
+        .bt-pill .icon {
+            width: 18px;
+            height: 18px;
+            flex: none;
+            color: #475569;
+        }
+
+        .bt-led {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex: none;
+            background: #94a3b8;
+            box-shadow: 0 0 0 2px rgba(148, 163, 184, 0.2);
+            transition: background-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .panel[data-bt-state="connected"] .bt-led {
+            background: #22c55e;
+            box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22), 0 0 10px rgba(34, 197, 94, 0.65);
+            animation: led-pulse 1.8s ease-in-out infinite;
+        }
+
+        .panel[data-bt-state="warn"] .bt-led {
+            background: #f59e0b;
+            box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+        }
+
+        .panel[data-bt-state="error"] .bt-led {
+            background: #ef4444;
+            box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+        }
+
+        @keyframes led-pulse {
+            0%, 100% { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22), 0 0 10px rgba(34, 197, 94, 0.65); }
+            50% { box-shadow: 0 0 0 5px rgba(34, 197, 94, 0.08), 0 0 16px rgba(34, 197, 94, 0.85); }
+        }
+
+        .bt-label {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .island-links {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex: none;
+        }
+
+        .island-links a {
+            width: 30px;
+            height: 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            color: #475569;
+            text-decoration: none;
+            background: rgba(248, 250, 252, 0.75);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            transition: background-color 0.15s var(--ease), color 0.15s var(--ease),
+                box-shadow 0.15s var(--ease), transform 0.15s var(--ease);
+        }
+
+        .island-links a:hover {
+            background: #fff;
+            color: #0f172a;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
+        }
+
+        .island-links .icon { width: 18px; height: 18px; }
+
+        .island-drawer {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(148, 163, 184, 0.20);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .island-drawer[hidden] { display: none; }
 
         .subtitle {
-            margin: 4px 0 14px;
-            font-size: 0.78rem;
-            color: var(--muted);
-            line-height: 1.5;
-        }
-
-        .section-label {
+            margin: 0;
             font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
+            line-height: 1.45;
             color: var(--muted);
-            margin: 12px 0 6px;
-            text-transform: uppercase;
-        }
-
-        button {
-            font-family: inherit;
-            cursor: pointer;
-            border-radius: 10px;
-            border: 1px solid transparent;
-            transition: background-color 0.15s ease, border-color 0.15s ease,
-                color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
-        }
-
-        button:focus-visible {
-            outline: 3px solid rgba(37, 99, 235, 0.4);
-            outline-offset: 2px;
-        }
-
-        button:active:not(:disabled) { transform: translateY(1px); }
-
-        .btn-primary {
-            width: 100%;
-            padding: 11px 14px;
-            font-size: 0.92rem;
-            font-weight: 700;
-            color: #fff;
-            background: var(--brand);
-            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
-        }
-
-        .btn-primary:hover:not(:disabled) { background: var(--brand-dark); }
-
-        .btn-primary:disabled {
-            background: #cbd5e1;
-            color: #64748b;
-            box-shadow: none;
-            cursor: not-allowed;
         }
 
         .status-box {
-            margin-top: 8px;
-            padding: 9px 11px;
+            padding: 7px 10px;
             border-radius: 10px;
-            font-size: 0.8rem;
+            font-size: 0.74rem;
             font-weight: 600;
             line-height: 1.45;
             border: 1px solid transparent;
             word-break: break-word;
         }
 
-        .status-default { background: #f1f5f9; color: #475569; border-color: #e2e8f0; }
+        .status-default { background: rgba(241, 245, 249, 0.88); color: #475569; border-color: rgba(148, 163, 184, 0.25); }
         .status-success { background: #ecfdf5; color: var(--ok); border-color: #a7f3d0; }
         .status-error   { background: #fef2f2; color: var(--err); border-color: #fecaca; }
         .status-warn    { background: #fffbeb; color: var(--warn); border-color: #fde68a; }
 
-        /* 模式按鈕 */
-        .mode-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
-        }
-
-        .mode-btn {
+        /* =====================================================================
+           底部置中 Floating Creative Dock
+           ===================================================================== */
+        .dock-shell {
+            position: absolute;
+            left: 50%;
+            bottom: 20px;
+            transform: translateX(-50%);
+            z-index: 10;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 2px;
-            padding: 9px 4px;
-            font-size: 0.85rem;
+            gap: 10px;
+            max-width: calc(100vw - 32px);
+            pointer-events: none;
+        }
+
+        .dock {
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 12px;
+            border-radius: 22px;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+            backdrop-filter: blur(16px) saturate(1.25);
+            -webkit-backdrop-filter: blur(16px) saturate(1.25);
+            max-width: 100%;
+        }
+
+        .dock-divider {
+            width: 1px;
+            height: 28px;
+            flex: none;
+            margin: 0 4px;
+            background: rgba(148, 163, 184, 0.28);
+        }
+
+        .dock-group {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* Mode Switcher pills */
+        .mode-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 8px 10px;
+            border-radius: 999px;
+            font-size: 0.78rem;
             font-weight: 800;
-            letter-spacing: 0.02em;
-            color: #334155;
-            background: #f1f5f9;
-            border-color: #e2e8f0;
+            letter-spacing: 0.01em;
+            color: #475569;
+            background: transparent;
+            border: 1px solid transparent;
+            white-space: nowrap;
+            line-height: 1.2;
         }
 
-        .mode-btn small {
-            font-size: 0.68rem;
-            font-weight: 600;
-            color: var(--muted);
-            letter-spacing: 0;
+        .mode-btn .icon { width: 18px; height: 18px; flex: none; }
+        .mode-zh { font-weight: 600; opacity: 0.78; }
+
+        .mode-btn:hover {
+            background: rgba(228, 233, 241, 0.72);
+            color: #0f172a;
         }
 
-        .mode-btn .key {
-            font-size: 0.62rem;
-            font-weight: 700;
-            padding: 1px 6px;
-            border-radius: 4px;
-            border: 1px solid #cbd5e1;
-            background: #fff;
-            color: #64748b;
-            margin-top: 2px;
+        .mode-btn.active[data-mode="draw"] {
+            background: var(--ink-color-soft);
+            color: var(--ink-color);
+            border-color: var(--ink-color);
+            box-shadow: 0 0 0 2px var(--ink-color-soft);
         }
 
-        .mode-btn:hover { border-color: #cbd5e1; background: #e9eef5; }
-
-        .mode-btn[data-mode="draw"].active {
-            background: #dbeafe;
-            color: var(--draw);
-            border-color: var(--draw);
-            box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
-        }
-
-        .mode-btn[data-mode="erase"].active {
-            background: #fee2e2;
+        .mode-btn.active[data-mode="erase"] {
+            background: rgba(251, 113, 133, 0.14);
             color: var(--erase);
             border-color: var(--erase);
-            box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18);
+            box-shadow: 0 0 0 2px rgba(251, 113, 133, 0.14);
         }
 
-        .mode-btn[data-mode="float"].active {
-            background: #e2e8f0;
+        .mode-btn.active[data-mode="float"] {
+            background: rgba(71, 85, 105, 0.12);
             color: var(--float);
             border-color: var(--float);
-            box-shadow: 0 0 0 2px rgba(71, 85, 105, 0.18);
+            box-shadow: 0 0 0 2px rgba(71, 85, 105, 0.12);
         }
 
-        .mode-btn[data-mode="draw"].active small,
-        .mode-btn[data-mode="erase"].active small,
-        .mode-btn[data-mode="float"].active small { color: inherit; opacity: 0.85; }
+        .mode-btn.active .mode-zh { opacity: 0.9; }
 
-        .btn-toggle {
-            width: 100%;
-            margin-top: 10px;
-            padding: 9px 12px;
-            font-size: 0.82rem;
+        /* Ink palette swatches */
+        .swatch-group {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .swatch {
+            position: relative;
+            width: 26px;
+            height: 26px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border: none;
+            border-radius: 50%;
+            background: transparent;
+        }
+
+        .swatch::before {
+            content: '';
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: var(--swatch, #2563eb);
+            box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 1px 3px rgba(15, 23, 42, 0.25);
+            transition: transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
+        }
+
+        .swatch:hover::before { transform: scale(1.1); }
+
+        .swatch[aria-pressed="true"]::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 2px solid var(--swatch, #2563eb);
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.95);
+        }
+
+        /* Brush size toggles */
+        .size-group {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .size-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 6px 8px;
+            border-radius: 999px;
+            font-size: 0.7rem;
             font-weight: 700;
-            color: #334155;
-            background: #fff;
-            border-color: #cbd5e1;
+            line-height: 1;
+            color: #475569;
+            background: rgba(248, 250, 252, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.24);
         }
 
-        .btn-toggle:hover { background: #f8fafc; border-color: #94a3b8; }
+        .size-btn .dot {
+            border-radius: 50%;
+            background: currentColor;
+            width: 5px;
+            height: 5px;
+            flex: none;
+        }
 
-        .btn-toggle[aria-pressed="true"] {
+        .size-btn[data-size="12"] .dot {
+            width: 10px;
+            height: 10px;
+        }
+
+        .size-btn:hover {
+            background: #fff;
+            color: #0f172a;
+            border-color: rgba(148, 163, 184, 0.45);
+        }
+
+        .size-btn[aria-pressed="true"] {
+            color: #0f172a;
+            background: #fff;
+            border-color: #0f172a;
+            box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
+        }
+
+        /* Canvas actions */
+        .tool-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 7px 9px;
+            border-radius: 11px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            line-height: 1.2;
+            color: #475569;
+            background: rgba(248, 250, 252, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            white-space: nowrap;
+        }
+
+        .tool-btn .icon { width: 18px; height: 18px; flex: none; }
+
+        .tool-btn:hover:not(:disabled) {
+            background: #fff;
+            color: #0f172a;
+            border-color: rgba(148, 163, 184, 0.45);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            transform: translateY(-1px);
+        }
+
+        .tool-btn:disabled { opacity: 0.42; }
+
+        .tool-btn[aria-pressed="true"] {
             background: #0f172a;
-            color: #f8fafc;
+            color: #fff;
+            border-color: #0f172a;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18);
+        }
+
+        .tool-key {
+            font-family: inherit;
+            font-size: 0.6rem;
+            font-weight: 700;
+            line-height: 1.2;
+            padding: 1px 4px;
+            border-radius: 4px;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            background: rgba(255, 255, 255, 0.75);
+            color: #64748b;
+        }
+
+        .tool-btn[aria-pressed="true"] .tool-key {
+            background: rgba(255, 255, 255, 0.16);
+            border-color: rgba(255, 255, 255, 0.3);
+            color: #fff;
+        }
+
+        .help-btn {
+            flex: none;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            color: #475569;
+            background: rgba(248, 250, 252, 0.65);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+        }
+
+        .help-btn .icon { width: 18px; height: 18px; }
+
+        .help-btn:hover {
+            background: #fff;
+            color: #0f172a;
+            border-color: rgba(148, 163, 184, 0.45);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            transform: translateY(-1px);
+        }
+
+        .help-btn[aria-expanded="true"] {
+            background: #0f172a;
+            color: #fff;
             border-color: #0f172a;
         }
 
-        .action-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-        }
-
-        .btn-ghost {
-            width: 100%;
-            padding: 9px 10px;
-            font-size: 0.8rem;
-            font-weight: 700;
-            color: #475569;
-            background: #fff;
-            border-color: #cbd5e1;
-        }
-
-        .btn-ghost:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
-
-        .btn-ghost:disabled {
-            color: #94a3b8;
-            background: #f8fafc;
-            border-color: #e2e8f0;
-            cursor: not-allowed;
-        }
-
-        .btn-ghost.action-wide { grid-column: 1 / -1; }
-
-        /* 底部操作提示 */
-        .hint-bar {
-            position: absolute;
-            left: 50%;
-            bottom: 18px;
-            transform: translateX(-50%);
-            z-index: 10;
-            max-width: min(900px, calc(100vw - 32px));
-            padding: 9px 16px;
-            border-radius: 999px;
-            background: rgba(15, 23, 42, 0.72);
-            color: #f8fafc;
-            font-size: 0.78rem;
-            line-height: 1.5;
-            text-align: center;
-            backdrop-filter: blur(8px);
-            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
-        }
-
-        .hint-bar kbd {
-            display: inline-block;
-            padding: 0 5px;
-            margin: 0 1px;
-            border-radius: 4px;
-            background: rgba(255, 255, 255, 0.16);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-            font-family: inherit;
-            font-size: 0.72rem;
-            font-weight: 700;
-        }
-
-        .hint-bar .sep { opacity: 0.45; margin: 0 4px; }
-
-        /* 右下角低調連結 */
-        .corner-links {
-            position: absolute;
-            right: 20px;
-            bottom: 18px;
-            z-index: 10;
-            display: flex;
-            gap: 10px;
-            align-items: center;
-            font-size: 0.74rem;
-        }
-
-        .corner-links a {
+        /* Help popover card（取代永久 wide hint bar） */
+        .help-card {
+            pointer-events: auto;
+            width: min(360px, calc(100vw - 24px));
+            padding: 12px 14px;
+            border-radius: 16px;
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+            backdrop-filter: blur(16px) saturate(1.25);
+            -webkit-backdrop-filter: blur(16px) saturate(1.25);
             color: #334155;
-            text-decoration: none;
-            padding: 6px 10px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.78);
-            border: 1px solid rgba(148, 163, 184, 0.35);
-            backdrop-filter: blur(6px);
-            transition: background-color 0.15s ease, color 0.15s ease;
+            font-size: 0.76rem;
+            line-height: 1.5;
         }
 
-        .corner-links a:hover { background: #fff; color: #0f172a; }
+        .help-card[hidden] { display: none; }
+
+        .help-card h2 {
+            margin: 0 0 6px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.08em;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .help-card .hint-line {
+            margin: 0 0 8px;
+            font-size: 0.72rem;
+            color: var(--muted);
+        }
+
+        .help-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px 12px;
+        }
+
+        .help-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 2px 0;
+        }
+
+        .help-row kbd {
+            display: inline-block;
+            min-width: 22px;
+            padding: 1px 6px;
+            border-radius: 5px;
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            background: rgba(255, 255, 255, 0.82);
+            color: #475569;
+            font-family: inherit;
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-align: center;
+        }
 
         /* 載入指示（非侵入式） */
         .loading {
             position: absolute;
             left: 50%;
-            bottom: 64px;
+            bottom: 100px;
             transform: translateX(-50%);
             z-index: 15;
             display: flex;
@@ -460,6 +785,7 @@
             padding: 9px 14px;
             border-radius: 999px;
             background: rgba(15, 23, 42, 0.84);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             color: #f8fafc;
             font-size: 0.78rem;
             font-weight: 600;
@@ -467,6 +793,7 @@
             text-align: center;
             box-shadow: 0 6px 18px rgba(15, 23, 42, 0.22);
             backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
         }
 
         .loading.hidden { display: none; }
@@ -481,9 +808,7 @@
             animation: spin 0.8s linear infinite;
         }
 
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
+        @keyframes spin { to { transform: rotate(360deg); } }
 
         /* 狀態／錯誤通知橫幅（相機權限、CDN 失敗等） */
         .notice {
@@ -495,29 +820,31 @@
             display: flex;
             align-items: flex-start;
             gap: 10px;
-            width: min(520px, calc(100vw - 420px));
-            min-width: 280px;
-            padding: 13px 16px;
-            border-radius: 12px;
-            font-size: 0.85rem;
-            line-height: 1.55;
-            box-shadow: var(--shadow);
+            width: min(460px, calc(100vw - 640px));
+            min-width: 300px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            font-size: 0.82rem;
+            line-height: 1.5;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), var(--glass-shadow);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
             border: 1px solid #fecaca;
-            background: #fef2f2;
+            background: rgba(254, 242, 242, 0.92);
             color: #7f1d1d;
         }
 
         .notice.hidden { display: none; }
 
-        .notice.notice-info { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; }
-        .notice.notice-warn { background: #fffbeb; border-color: #fde68a; color: #78350f; }
+        .notice.notice-info { background: rgba(239, 246, 255, 0.92); border-color: #bfdbfe; color: #1e3a8a; }
+        .notice.notice-warn { background: rgba(255, 251, 235, 0.92); border-color: #fde68a; color: #78350f; }
 
-        .notice strong { display: block; font-size: 0.88rem; margin-bottom: 2px; }
+        .notice strong { display: block; font-size: 0.86rem; margin-bottom: 2px; }
 
         .notice button {
             flex: none;
             padding: 4px 9px;
-            font-size: 0.76rem;
+            font-size: 0.74rem;
             font-weight: 700;
             color: inherit;
             background: rgba(255, 255, 255, 0.7);
@@ -541,90 +868,145 @@
 
         @media (prefers-reduced-motion: reduce) {
             .spinner { animation: none; }
+            .live-dot { animation: none; }
+            .panel[data-bt-state="connected"] .bt-led { animation: none; }
             * { transition-duration: 0.01ms !important; }
         }
 
-        /* Tablet / narrow desktop：通知改為底部 dock，避免與左上 panel、右上 preview 重疊 */
+        /* Tablet / narrow desktop：dock 緊湊但保持單行，notice 置於 dock 上方，避免重疊 */
         @media (max-width: 1199px) {
-            .panel {
-                max-height: calc(100vh - 260px);
-            }
             .notice {
                 top: auto;
-                bottom: 64px;
-                left: 50%;
-                right: auto;
-                transform: translateX(-50%);
-                width: min(520px, calc(100vw - 32px));
+                bottom: 100px;
+                width: min(480px, calc(100vw - 32px));
                 min-width: 0;
             }
+            .dock {
+                gap: 4px;
+                padding: 8px 10px;
+            }
+            .dock-divider { margin: 0 2px; }
+            .mode-btn { padding: 7px 8px; font-size: 0.74rem; gap: 4px; }
+            .tool-btn { padding: 6px 8px; font-size: 0.7rem; gap: 4px; }
+            .size-btn { padding: 5px 7px; }
+            .swatch { width: 24px; height: 24px; }
+            .swatch::before { width: 16px; height: 16px; }
+            .dock .tool-key { display: none; }
         }
 
-        @media (max-width: 820px) {
-            .panel {
-                top: 12px;
-                left: 12px;
-                width: min(270px, calc(100vw - 24px));
-                padding: 14px;
-                max-height: calc(100vh - 240px);
+        @media (max-width: 1023px) {
+            .dock-shell {
+                left: 10px;
+                right: 10px;
+                bottom: 14px;
+                transform: none;
+                max-width: none;
+                width: auto;
+                align-items: center;
             }
-            .preview {
-                top: 12px;
-                right: 12px;
-                width: 150px;
+            .dock {
+                flex-wrap: wrap;
+                justify-content: center;
+                row-gap: 6px;
+                max-width: 100%;
             }
-            .hint-bar { display: none; }
-            .corner-links { right: 12px; bottom: 12px; }
+            .dock-divider { display: none; }
             .notice {
-                top: auto;
-                bottom: 54px;
+                bottom: 124px;
                 left: 12px;
                 right: 12px;
                 transform: none;
                 width: auto;
                 min-width: 0;
             }
-            .loading { bottom: 52px; }
+            .loading { bottom: 124px; }
+            .dock .tool-key { display: none; }
         }
 
-        /* 手機（例如 375px）：panel 與 preview 並排不重疊，notice 置底 */
-        @media (max-width: 640px) {
+        /* 手機（<768px）：dock 兩行 compact、左上 island 與右上 preview 分開不重疊 */
+        @media (max-width: 767px) {
             .panel {
                 top: 10px;
                 left: 10px;
-                width: calc(100vw - 148px);
-                padding: 12px;
-                max-height: calc(100vh - 250px);
+                width: auto;
+                max-width: calc(100vw - 148px);
+                padding: 8px 10px;
+                border-radius: 16px;
             }
-            .panel h1 { font-size: 1.02rem; gap: 6px; }
-            .panel h1 .dot { width: 8px; height: 8px; }
-            .icon-btn { width: 28px; height: 28px; }
-            .subtitle { margin: 4px 0 10px; font-size: 0.72rem; }
-            .section-label { margin: 10px 0 5px; font-size: 0.66rem; }
-            .btn-primary { padding: 10px 8px; font-size: 0.82rem; }
-            .status-box { padding: 8px 9px; font-size: 0.72rem; }
-            .mode-grid { gap: 6px; }
-            .mode-btn { padding: 8px 2px; font-size: 0.76rem; }
-            .mode-btn small { font-size: 0.62rem; }
-            .btn-toggle { padding: 8px 8px; font-size: 0.76rem; }
-            .action-grid { gap: 6px; }
-            .btn-ghost { padding: 8px 6px; font-size: 0.74rem; }
+            .brand-mark { width: 24px; height: 24px; border-radius: 8px; }
+            .brand-mark svg { width: 16px; height: 16px; }
+            .panel h1 { font-size: 0.9rem; }
+            .island-top { gap: 6px; }
+            .island-bar { margin-top: 6px; gap: 4px; }
+            .bt-pill { padding: 5px 8px; font-size: 0.7rem; gap: 5px; }
+            .bt-pill .icon { width: 16px; height: 16px; }
+            .bt-led { width: 7px; height: 7px; }
+            .island-links { gap: 3px; }
+            .island-links a, .icon-btn { width: 28px; height: 28px; border-radius: 9px; }
+            .island-links .icon, .icon-btn .icon { width: 16px; height: 16px; }
+            .island-drawer { margin-top: 6px; padding-top: 6px; gap: 5px; }
+            .subtitle { display: none; }
+            .status-box { padding: 6px 8px; font-size: 0.68rem; line-height: 1.4; }
+
             .preview {
                 top: 10px;
                 right: 10px;
-                width: 120px;
+                width: 112px;
+                padding: 3px;
+                border-radius: 12px;
             }
-            .preview-tag { font-size: 9px; padding: 2px 6px; left: 5px; bottom: 5px; }
+            #webcam { border-radius: 9px; }
+            .preview-tag { top: 7px; right: 7px; font-size: 8px; padding: 2px 5px; gap: 3px; }
+            .live-dot { width: 5px; height: 5px; }
+
             .notice {
-                bottom: 50px;
+                bottom: 124px;
                 left: 10px;
                 right: 10px;
-                padding: 11px 12px;
-                font-size: 0.78rem;
+                padding: 10px 12px;
+                font-size: 0.76rem;
             }
-            .loading { bottom: 52px; font-size: 0.72rem; padding: 8px 12px; }
-            .corner-links { right: 10px; bottom: 10px; gap: 6px; font-size: 0.68rem; }
-            .corner-links a { padding: 5px 8px; }
+            .loading {
+                bottom: 124px;
+                font-size: 0.72rem;
+                padding: 8px 12px;
+                max-width: calc(100vw - 20px);
+            }
+
+            .dock-shell { bottom: 10px; }
+            .help-card { width: 100%; max-width: 360px; align-self: center; }
+            .dock {
+                width: 100%;
+                max-width: none;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px 8px;
+                padding: 8px;
+                border-radius: 18px;
+            }
+            .dock-divider { display: none; }
+            .dock-group.modes { order: 1; gap: 3px; }
+            #btn-help { order: 2; width: 30px; height: 30px; }
+            .dock-group.ink { order: 3; gap: 6px; }
+            .dock-group.actions { order: 4; gap: 3px; }
+
+            .mode-btn { padding: 6px 8px; font-size: 0.68rem; gap: 4px; }
+            .mode-btn .icon { width: 18px; height: 18px; }
+            .dock .tool-key { display: none; }
+
+            .swatch-group { gap: 3px; }
+            .swatch { width: 22px; height: 22px; }
+            .swatch::before { width: 15px; height: 15px; }
+            .swatch[aria-pressed="true"]::after { border-width: 2px; }
+
+            .size-btn { padding: 5px 6px; font-size: 0.62rem; gap: 3px; }
+            .size-btn .dot { width: 5px; height: 5px; }
+            .size-btn[data-size="12"] .dot { width: 9px; height: 9px; }
+            .size-unit { display: none; }
+
+            .tool-btn { width: 30px; height: 30px; padding: 0; border-radius: 10px; }
+            .tool-btn .tool-label { display: none; }
+            .tool-btn .icon { width: 18px; height: 18px; }
         }
     </style>
 </head>
@@ -639,10 +1021,10 @@
     <!-- 頂層：手部骨架、指尖提示點、橡皮擦範圍 -->
     <canvas id="ui-canvas" class="fullscreen-canvas"></canvas>
 
-    <!-- 右上角 Webcam 原始影像 -->
+    <!-- 右上角 Webcam PIP 卡 -->
     <div class="preview" aria-label="Webcam 原始影像">
         <video id="webcam" autoplay playsinline muted></video>
-        <span class="preview-tag">WEBCAM</span>
+        <span class="preview-tag"><span class="live-dot" aria-hidden="true"></span>LIVE</span>
     </div>
 
     <!-- 載入指示 -->
@@ -651,46 +1033,53 @@
         <span id="loading-text">正在載入 AI 手部追蹤模型與相機…</span>
     </div>
 
-    <!-- 左上角控制面板 -->
-    <aside class="panel" id="panel" aria-label="控制面板">
-        <div class="panel-header">
-            <h1><span class="dot"></span>AR 手勢畫畫</h1>
+    <!-- 左上 Brand & Hardware Island（取代高身 sidebar） -->
+    <aside class="panel" id="panel" aria-label="控制面板" data-bt-state="idle">
+        <div class="island-top">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                    </svg>
+                </span>
+                <h1>AR 手勢畫畫</h1>
+            </div>
             <button id="btn-collapse" class="icon-btn" type="button" aria-expanded="true" aria-controls="panel-body" aria-label="收起控制面板" title="收起控制面板">
-                <span class="chevron" aria-hidden="true">▾</span>
+                <svg class="chevron icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6 9 12 15 18 9"/>
+                </svg>
             </button>
         </div>
-        <div id="panel-body">
+        <div class="island-bar">
+            <button id="btn-connect" class="bt-pill" type="button" aria-label="連接 micro:bit（藍牙）" title="連接 micro:bit（藍牙）">
+                <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="6.5 7 17.5 17 12 22 12 2 17.5 7 6.5 17"/>
+                </svg>
+                <span class="bt-led" id="bt-led" aria-hidden="true"></span>
+                <span class="bt-label" id="bt-label">連接 micro:bit</span>
+            </button>
+            <nav class="island-links" aria-label="教材與原始碼連結">
+                <a href="https://github.com/HarryW00/microbit-mediapipe/archive/refs/heads/main.zip"
+                   target="_blank" rel="noopener noreferrer" aria-label="教材下載（ZIP）" title="教材下載（ZIP）">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                </a>
+                <a href="https://github.com/HarryW00/microbit-mediapipe"
+                   target="_blank" rel="noopener noreferrer" aria-label="GitHub 原始碼" title="GitHub">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                    </svg>
+                </a>
+            </nav>
+        </div>
+        <div id="panel-body" class="island-drawer">
             <p class="subtitle">micro:bit × MediaPipe Hands ｜ 用食指指尖在畫面畫畫</p>
-
-            <div class="section-label">micro:bit 藍牙</div>
-            <button id="btn-connect" class="btn-primary" type="button">連接 micro:bit（藍牙）</button>
             <div id="uBit-status" class="status-box status-default" role="status" aria-live="polite">藍牙：等待連接…</div>
-
-            <div class="section-label">繪圖模式（鍵盤 D / E / F）</div>
-            <div class="mode-grid" role="group" aria-label="繪圖模式">
-                <button class="mode-btn" type="button" data-mode="draw" aria-pressed="false">
-                    Draw<small>畫畫</small><span class="key">D</span>
-                </button>
-                <button class="mode-btn" type="button" data-mode="erase" aria-pressed="false">
-                    Erase<small>擦除</small><span class="key">E</span>
-                </button>
-                <button class="mode-btn" type="button" data-mode="float" aria-pressed="false">
-                    Float<small>懸浮</small><span class="key">F</span>
-                </button>
-            </div>
-
-            <button id="btn-ar" class="btn-toggle" type="button" aria-pressed="false">AR 鏡頭背景：關閉（V）</button>
-
-            <div class="section-label">畫布操作（Z / C / S）</div>
-            <div class="action-grid">
-                <button id="btn-undo" class="btn-ghost" type="button" disabled>復原（Z）</button>
-                <button id="btn-clear" class="btn-ghost" type="button">清除（C）</button>
-                <button id="btn-download" class="btn-ghost action-wide" type="button">下載圖片 PNG（S）</button>
-            </div>
         </div>
     </aside>
 
-    <!-- 螢幕閱讀器用的模式播報（視覺上由 mode-grid active / aria-pressed 呈現） -->
+    <!-- 螢幕閱讀器用的模式播報（視覺上由 mode-btn active / aria-pressed 呈現） -->
     <div id="mode-announce" class="sr-only" role="status" aria-live="polite">當前模式：FLOAT（懸浮）</div>
 
     <!-- 錯誤／狀態通知 -->
@@ -705,22 +1094,101 @@
         </div>
     </div>
 
-    <!-- 底部操作提示 -->
-    <div class="hint-bar">
-        允許相機 · 用食指指尖畫畫
-        <span class="sep">|</span>
-        <kbd>D</kbd> Draw <kbd>E</kbd> Erase <kbd>F</kbd> Float
-        <span class="sep">|</span>
-        <kbd>V</kbd> AR 背景 <kbd>Z</kbd> 復原 <kbd>C</kbd> 清除 <kbd>S</kbd> 下載 PNG
-    </div>
+    <!-- 底部置中 Floating Creative Dock + Help Popover -->
+    <div class="dock-shell">
+        <section id="help-card" class="help-card" hidden aria-label="鍵盤快捷與操作提示">
+            <h2>快捷鍵 · 操作提示</h2>
+            <p class="hint-line">允許相機後，用食指指尖對準畫面即可畫畫、擦除或懸浮。</p>
+            <div class="help-grid">
+                <div class="help-row"><span>Draw 畫畫</span><kbd>D</kbd></div>
+                <div class="help-row"><span>Erase 擦除</span><kbd>E</kbd></div>
+                <div class="help-row"><span>Float 懸浮</span><kbd>F</kbd></div>
+                <div class="help-row"><span>AR 鏡頭背景</span><kbd>V</kbd></div>
+                <div class="help-row"><span>復原</span><kbd>Z</kbd></div>
+                <div class="help-row"><span>清除畫布</span><kbd>C</kbd></div>
+                <div class="help-row"><span>下載 PNG</span><kbd>S</kbd></div>
+                <div class="help-row"><span>關閉說明</span><kbd>Esc</kbd></div>
+            </div>
+        </section>
 
-    <!-- 角落低調連結 -->
-    <nav class="corner-links" aria-label="教材與原始碼連結">
-        <a href="https://github.com/HarryW00/microbit-mediapipe/archive/refs/heads/main.zip"
-           target="_blank" rel="noopener noreferrer">教材下載（ZIP）</a>
-        <a href="https://github.com/HarryW00/microbit-mediapipe"
-           target="_blank" rel="noopener noreferrer">GitHub</a>
-    </nav>
+        <div class="dock" id="dock" role="toolbar" aria-label="繪圖工具列">
+            <div class="dock-group modes" role="group" aria-label="繪圖模式">
+                <button class="mode-btn" type="button" data-mode="draw" aria-pressed="false" aria-label="Draw 畫畫 (D)" title="Draw 畫畫 (D)" aria-keyshortcuts="D">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                    </svg>
+                    <span class="mode-text">Draw <span class="mode-zh">畫畫</span></span><kbd class="tool-key">D</kbd>
+                </button>
+                <button class="mode-btn" type="button" data-mode="erase" aria-pressed="false" aria-label="Erase 擦除 (E)" title="Erase 擦除 (E)" aria-keyshortcuts="E">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>
+                    </svg>
+                    <span class="mode-text">Erase <span class="mode-zh">擦除</span></span><kbd class="tool-key">E</kbd>
+                </button>
+                <button class="mode-btn" type="button" data-mode="float" aria-pressed="false" aria-label="Float 懸浮 (F)" title="Float 懸浮 (F)" aria-keyshortcuts="F">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>
+                    </svg>
+                    <span class="mode-text">Float <span class="mode-zh">懸浮</span></span><kbd class="tool-key">F</kbd>
+                </button>
+            </div>
+
+            <span class="dock-divider" aria-hidden="true"></span>
+
+            <div class="dock-group ink" role="group" aria-label="筆刷顏色與粗細">
+                <div class="swatch-group" role="group" aria-label="墨色">
+                    <button class="swatch active" type="button" data-color="#2563eb" data-name="Royal Blue" aria-label="Royal Blue 皇家藍" title="Royal Blue 皇家藍" aria-pressed="true" style="--swatch:#2563eb"></button>
+                    <button class="swatch" type="button" data-color="#e11d48" data-name="Rose" aria-label="Rose 玫瑰紅" title="Rose 玫瑰紅" aria-pressed="false" style="--swatch:#e11d48"></button>
+                    <button class="swatch" type="button" data-color="#059669" data-name="Emerald" aria-label="Emerald 翡翠綠" title="Emerald 翡翠綠" aria-pressed="false" style="--swatch:#059669"></button>
+                    <button class="swatch" type="button" data-color="#d97706" data-name="Amber" aria-label="Amber 琥珀黃" title="Amber 琥珀黃" aria-pressed="false" style="--swatch:#d97706"></button>
+                    <button class="swatch" type="button" data-color="#0f172a" data-name="Ink Slate" aria-label="Ink Slate 墨黑" title="Ink Slate 墨黑" aria-pressed="false" style="--swatch:#0f172a"></button>
+                </div>
+                <div class="size-group" role="group" aria-label="筆觸粗細">
+                    <button class="size-btn active" type="button" data-size="6" aria-label="細筆觸 6px（fine）" title="細筆觸 6px（fine）" aria-pressed="true">
+                        <span class="dot" aria-hidden="true"></span><span class="size-num">6</span><span class="size-unit">px</span>
+                    </button>
+                    <button class="size-btn" type="button" data-size="12" aria-label="粗筆觸 12px（bold）" title="粗筆觸 12px（bold）" aria-pressed="false">
+                        <span class="dot" aria-hidden="true"></span><span class="size-num">12</span><span class="size-unit">px</span>
+                    </button>
+                </div>
+            </div>
+
+            <span class="dock-divider" aria-hidden="true"></span>
+
+            <div class="dock-group actions" role="group" aria-label="畫布操作">
+                <button id="btn-clear" class="tool-btn" type="button" aria-label="清除畫布 (C)" title="清除 (C)" aria-keyshortcuts="C">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+                    </svg>
+                    <span class="tool-label">清除</span><kbd class="tool-key">C</kbd>
+                </button>
+                <button id="btn-ar" class="tool-btn" type="button" aria-pressed="false" aria-label="AR 鏡頭背景：關閉 (V)" title="AR 鏡頭背景：關閉 (V)" aria-keyshortcuts="V">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>
+                    </svg>
+                    <span id="ar-label" class="tool-label">AR 鏡頭</span><kbd class="tool-key">V</kbd>
+                </button>
+                <button id="btn-undo" class="tool-btn" type="button" disabled aria-label="復原 (Z)" title="復原 (Z)" aria-keyshortcuts="Z">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>
+                    </svg>
+                    <span class="tool-label">復原</span><kbd class="tool-key">Z</kbd>
+                </button>
+                <button id="btn-download" class="tool-btn" type="button" aria-label="下載 PNG (S)" title="下載 PNG (S)" aria-keyshortcuts="S">
+                    <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+                    </svg>
+                    <span class="tool-label">下載</span><kbd class="tool-key">S</kbd>
+                </button>
+            </div>
+
+            <button id="btn-help" class="help-btn" type="button" aria-expanded="false" aria-controls="help-card" aria-label="開啟快捷鍵說明" title="快捷鍵說明 (?)">
+                <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+            </button>
+        </div>
+    </div>
 
 <script>
 (function () {
@@ -745,6 +1213,12 @@
     const btnUndo = document.getElementById('btn-undo');
     const btnDownload = document.getElementById('btn-download');
     const btnAr = document.getElementById('btn-ar');
+    const arLabel = document.getElementById('ar-label');
+    const btnHelp = document.getElementById('btn-help');
+    const helpCard = document.getElementById('help-card');
+    const btLabel = document.getElementById('bt-label');
+    const swatchButtons = Array.from(document.querySelectorAll('.swatch'));
+    const sizeButtons = Array.from(document.querySelectorAll('.size-btn'));
     const uBitStatus = document.getElementById('uBit-status');
     const loadingEl = document.getElementById('loading');
     const noticeEl = document.getElementById('notice');
@@ -761,12 +1235,14 @@
     }
     const palette = {
         draw: readCssVar('--draw', '#2563eb'),
-        erase: readCssVar('--erase', '#dc2626'),
+        erase: readCssVar('--erase', '#fb7185'),
         float: readCssVar('--float', '#475569'),
-        skeletonConnector: readCssVar('--skeleton-connector', '#94a3b8'),
-        skeletonLandmark: readCssVar('--skeleton-landmark', '#3b82f6'),
+        skeletonConnector: readCssVar('--skeleton-connector', '#64748b'),
+        skeletonLandmark: readCssVar('--skeleton-landmark', '#6366f1'),
         cursorRing: readCssVar('--cursor-ring', '#ffffff')
     };
+    const initialInkColor = readCssVar('--ink-color', '#2563eb');
+    const initialBrushWidth = parseInt(readCssVar('--brush-width', '6'), 10) || 6;
 
     // 將 #rrggbb 轉為 rgba，用於 glow / ring 的透明度
     function withAlpha(color, alpha) {
@@ -783,6 +1259,41 @@
         return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
     }
 
+    // 墨色／筆觸粗細：同步 CSS variables、swatch active ring、fingertip cursor 與 canvas stroke
+    function applyInkColor(color) {
+        inkColor = color;
+        document.documentElement.style.setProperty('--ink-color', color);
+        document.documentElement.style.setProperty('--ink-color-soft', withAlpha(color, 0.14));
+        swatchButtons.forEach(function (btn) {
+            const active = String(btn.getAttribute('data-color') || '').toLowerCase() === String(color).toLowerCase();
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    }
+
+    function applyBrushWidth(width) {
+        const numeric = Number(width) || initialBrushWidth;
+        brushWidth = numeric;
+        document.documentElement.style.setProperty('--brush-width', numeric + 'px');
+        sizeButtons.forEach(function (btn) {
+            const active = Number(btn.getAttribute('data-size')) === numeric;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    }
+
+    swatchButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            applyInkColor(btn.getAttribute('data-color'));
+        });
+    });
+
+    sizeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            applyBrushWidth(Number(btn.getAttribute('data-size')));
+        });
+    });
+
     const MODE_INFO = {
         draw:  { label: 'Draw',  zh: '畫畫' },
         erase: { label: 'Erase', zh: '擦除' },
@@ -798,6 +1309,8 @@
     let strokeActive = false;  // 是否已為目前這一筆捕捉 undo snapshot
     let hasFirstFrame = false; // 首個 MediaPipe frame 是否已到達（隱藏 loading）
     let arMode = false;        // AR Mirror Mode 是否開啟
+    let inkColor = initialInkColor;        // 目前選中的墨色（draw 模式）
+    let brushWidth = initialBrushWidth;    // 目前選中的筆觸粗細（px）
     const undoStack = [];      // 輕量 canvas snapshot stack
 
     // =========================================================================
@@ -932,8 +1445,8 @@
             outCtx.fillStyle = 'rgba(11, 18, 32, 0.32)';
             outCtx.fillRect(0, 0, out.width, out.height);
         } else {
-            // Whiteboard Mode：乾淨白色背景
-            outCtx.fillStyle = '#ffffff';
+            // Whiteboard Mode：與 Studio Canvas Surface 一致的暖 off-white 背景
+            outCtx.fillStyle = '#f8fafc';
             outCtx.fillRect(0, 0, out.width, out.height);
         }
 
@@ -944,7 +1457,7 @@
         try {
             dataUrl = out.toDataURL('image/png');
         } catch (err) {
-            console.error('PNG export error:', err);
+            console.warn('PNG export error:', err);
             showNotice('匯出失敗', '未能產生 PNG 圖片，請再試一次。', 'error');
             return null;
         }
@@ -1015,7 +1528,11 @@
         arMode = !!enabled;
         document.body.classList.toggle('ar-mode', arMode);
         btnAr.setAttribute('aria-pressed', arMode ? 'true' : 'false');
-        btnAr.textContent = arMode ? 'AR 鏡頭背景：開啟（V）' : 'AR 鏡頭背景：關閉（V）';
+        btnAr.classList.toggle('is-on', arMode);
+        const arText = arMode ? 'AR 鏡頭背景：開啟 (V)' : 'AR 鏡頭背景：關閉 (V)';
+        if (arLabel) arLabel.textContent = 'AR 鏡頭';
+        btnAr.setAttribute('aria-label', arText);
+        btnAr.title = arText;
         if (arMode) {
             syncArVideoStream();
         }
@@ -1046,6 +1563,34 @@
     btnDownload.addEventListener('click', exportPng);
 
     // =========================================================================
+    // Help popover（取代永久 wide hint bar）
+    // =========================================================================
+    function setHelpOpen(open) {
+        const isOpen = !!open;
+        if (!helpCard || !btnHelp) return;
+        helpCard.hidden = !isOpen;
+        btnHelp.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        const label = isOpen ? '關閉快捷鍵說明' : '開啟快捷鍵說明';
+        btnHelp.setAttribute('aria-label', label);
+        btnHelp.title = '快捷鍵說明 (?)';
+    }
+
+    if (btnHelp && helpCard) {
+        btnHelp.addEventListener('click', function (event) {
+            event.stopPropagation();
+            setHelpOpen(helpCard.hidden);
+        });
+        helpCard.addEventListener('click', function (event) {
+            event.stopPropagation();
+        });
+        document.addEventListener('click', function (event) {
+            if (helpCard.hidden) return;
+            if (helpCard.contains(event.target) || btnHelp.contains(event.target)) return;
+            setHelpOpen(false);
+        });
+    }
+
+    // =========================================================================
     // 鍵盤快捷：D / E / F 模式、V AR 背景、Z 復原、C 清除、S 下載 PNG
     // =========================================================================
     document.addEventListener('keydown', function (event) {
@@ -1057,6 +1602,11 @@
 
         const key = (event.key || '').toLowerCase();
         if (event.repeat && (key === 'v' || key === 'z' || key === 'c' || key === 's')) return;
+
+        if (key === 'escape') {
+            setHelpOpen(false);
+            return;
+        }
 
         if (key === 'd') {
             setMode('draw', 'keyboard');
@@ -1075,7 +1625,10 @@
         }
     });
 
-    // 初始化模式顯示與 undo 按鈕
+    // 初始化模式顯示、墨色／粗細、help 狀態與 undo 按鈕
+    applyInkColor(inkColor);
+    applyBrushWidth(brushWidth);
+    setHelpOpen(false);
     setMode('float', 'init');
     updateUndoButton();
 
@@ -1086,6 +1639,12 @@
     //   原版監聽     : 6e400002-b5a3-f393-e0a9-e50e24dcca9e（micro:bit -> JS）
     //   標準 Nordic TX: 6e400003-b5a3-f393-e0a9-e50e24dcca9e（一併嘗試，增加相容性）
     // =========================================================================
+    function setConnectLabel(text) {
+        if (btLabel) btLabel.textContent = text;
+        btnConnect.setAttribute('aria-label', text);
+        btnConnect.title = text;
+    }
+
     const uBitManager = {
         UUIDS: {
             UART_SERVICE: '6e400001-b5a3-f393-e0a9-e50e24dcca9e',
@@ -1096,13 +1655,19 @@
         buffer: '',
 
         updateStatus: function (msg, type) {
-            if (!uBitStatus) return;
-            uBitStatus.textContent = msg;
-            uBitStatus.className = 'status-box status-' + (type || 'default');
+            if (uBitStatus) {
+                uBitStatus.textContent = msg;
+                uBitStatus.className = 'status-box status-' + (type || 'default');
+            }
+            let state = 'idle';
+            if (type === 'success') state = 'connected';
+            else if (type === 'warn') state = 'warn';
+            else if (type === 'error') state = 'error';
+            if (panel) panel.setAttribute('data-bt-state', state);
         },
 
         connect: async function () {
-            if (!('bluetooth' in navigator)) {
+            if (!('bluetooth' in navigator) || !navigator.bluetooth) {
                 this.updateStatus('❌ 此瀏覽器不支援 Web Bluetooth，請用電腦版 Chrome / Edge；未連接時可用下方模式按鈕', 'error');
                 return;
             }
@@ -1144,11 +1709,11 @@
 
                 this.updateStatus('✅ 藍牙已連接（等待 micro:bit 指令）', 'success');
                 btnConnect.disabled = true;
-                btnConnect.textContent = '已連接 micro:bit';
+                setConnectLabel('已連接 micro:bit');
                 hideNotice();
 
             } catch (err) {
-                console.error('Bluetooth Error:', err);
+                console.warn('Bluetooth Error:', err);
                 const name = err && err.name ? err.name : '';
                 let reason = '請確認 micro:bit 已開啟電源並在附近，然後再試一次';
                 if (name === 'NotFoundError') {
@@ -1166,7 +1731,7 @@
                 }
                 this.device = null;
                 btnConnect.disabled = false;
-                btnConnect.textContent = '重新連接 micro:bit（藍牙）';
+                setConnectLabel('重新連接 micro:bit');
             }
         },
 
@@ -1174,7 +1739,7 @@
             this.device = null;
             this.buffer = '';
             btnConnect.disabled = false;
-            btnConnect.textContent = '重新連接 micro:bit（藍牙）';
+            setConnectLabel('重新連接 micro:bit');
             this.updateStatus('⚠️ 藍牙已斷開連接（可重新連接，或用按鈕 / D E F 切換模式）', 'warn');
         },
 
@@ -1217,10 +1782,10 @@
     });
 
     // 檢查 Web Bluetooth 支援（不支援亦不影響手勢畫畫）
-    if (!('bluetooth' in navigator)) {
+    if (!('bluetooth' in navigator) || !navigator.bluetooth) {
         uBitManager.updateStatus('⚠️ 此瀏覽器不支援 Web Bluetooth（請用電腦版 Chrome / Edge）。冇 micro:bit 可用下方模式按鈕或 D / E / F。', 'warn');
         btnConnect.disabled = true;
-        btnConnect.textContent = '此瀏覽器不支援藍牙';
+        setConnectLabel('此瀏覽器不支援藍牙');
     } else if (!window.isSecureContext) {
         uBitManager.updateStatus('⚠️ 非 HTTPS 環境：Web Bluetooth 只可在 HTTPS 或 localhost 使用', 'warn');
     }
@@ -1229,44 +1794,51 @@
     // MediaPipe 手部追蹤與畫布繪製邏輯
     // =========================================================================
     function drawFingertip(currentX, currentY) {
-        const color = currentMode === 'draw' ? palette.draw
-            : (currentMode === 'erase' ? palette.erase : palette.float);
+        const isErase = currentMode === 'erase';
+        const color = currentMode === 'draw' ? inkColor
+            : (isErase ? palette.erase : palette.float);
+        const TAU = Math.PI * 2;
 
-        // 柔和外圈 glow：令指尖在畫作與 AR 背景上都清楚可見
-        const glow = uiCtx.createRadialGradient(currentX, currentY, 4, currentX, currentY, 28);
-        glow.addColorStop(0, withAlpha(color, 0.38));
+        uiCtx.save();
+
+        // 柔和 aura：令指尖在密集筆觸與 AR 背景上都清楚可見
+        const glow = uiCtx.createRadialGradient(currentX, currentY, 4, currentX, currentY, 34);
+        glow.addColorStop(0, withAlpha(color, 0.34));
         glow.addColorStop(1, withAlpha(color, 0));
         uiCtx.beginPath();
-        uiCtx.arc(currentX, currentY, 28, 0, Math.PI * 2);
+        uiCtx.arc(currentX, currentY, 34, 0, TAU);
         uiCtx.fillStyle = glow;
         uiCtx.fill();
 
-        // 柔和外圈
+        // 對應目前墨色的 colored outer halo；erase 模式改用 dashed coral boundary
         uiCtx.beginPath();
-        uiCtx.arc(currentX, currentY, 18, 0, Math.PI * 2);
-        uiCtx.lineWidth = 2;
-        uiCtx.strokeStyle = withAlpha(color, 0.45);
+        uiCtx.arc(currentX, currentY, isErase ? 30 : 16, 0, TAU);
+        uiCtx.lineWidth = isErase ? 2.5 : 3.5;
+        uiCtx.strokeStyle = color;
+        uiCtx.shadowColor = withAlpha(color, 0.6);
+        uiCtx.shadowBlur = 14;
+        if (isErase) uiCtx.setLineDash([6, 6]);
         uiCtx.stroke();
+        uiCtx.setLineDash([]);
 
-        // 主提示點
+        // 中心柔和墨色點
         uiCtx.beginPath();
-        uiCtx.arc(currentX, currentY, 12, 0, Math.PI * 2);
-        uiCtx.fillStyle = color;
+        uiCtx.arc(currentX, currentY, 9, 0, TAU);
+        uiCtx.fillStyle = withAlpha(color, 0.88);
+        uiCtx.shadowColor = 'rgba(15, 23, 42, 0.35)';
+        uiCtx.shadowBlur = 8;
         uiCtx.fill();
-        uiCtx.lineWidth = 2;
+
+        // Crisp white core ring
+        uiCtx.beginPath();
+        uiCtx.arc(currentX, currentY, 9, 0, TAU);
+        uiCtx.lineWidth = 2.5;
         uiCtx.strokeStyle = palette.cursorRing;
+        uiCtx.shadowColor = 'rgba(15, 23, 42, 0.45)';
+        uiCtx.shadowBlur = 6;
         uiCtx.stroke();
 
-        // 擦除模式時額外顯示 30px 擦除範圍，方便對位
-        if (currentMode === 'erase') {
-            uiCtx.beginPath();
-            uiCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
-            uiCtx.lineWidth = 2;
-            uiCtx.strokeStyle = withAlpha(palette.erase, 0.9);
-            uiCtx.setLineDash([5, 5]);
-            uiCtx.stroke();
-            uiCtx.setLineDash([]);
-        }
+        uiCtx.restore();
     }
 
     function onResults(results) {
@@ -1282,14 +1854,14 @@
         if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
             const landmarks = results.multiHandLandmarks[0];
 
-            // 1. 低調半透明手部骨架（slate connectors / blue landmarks）
+            // 1. 低調半透明手部骨架（slate connectors / indigo landmarks）
             uiCtx.save();
-            uiCtx.globalAlpha = 0.55;
+            uiCtx.globalAlpha = 0.5;
             drawConnectors(uiCtx, landmarks, HAND_CONNECTIONS, {
                 color: palette.skeletonConnector,
-                lineWidth: 3
+                lineWidth: 2.5
             });
-            uiCtx.globalAlpha = 0.7;
+            uiCtx.globalAlpha = 0.68;
             drawLandmarks(uiCtx, landmarks, {
                 color: palette.skeletonLandmark,
                 lineWidth: 1,
@@ -1330,8 +1902,8 @@
                     drawCtx.beginPath();
                     drawCtx.moveTo(lastDrawPoint.x, lastDrawPoint.y);
                     drawCtx.lineTo(currentX, currentY);
-                    drawCtx.strokeStyle = palette.draw;
-                    drawCtx.lineWidth = 6;
+                    drawCtx.strokeStyle = inkColor;
+                    drawCtx.lineWidth = brushWidth;
                     drawCtx.lineCap = 'round';
                     drawCtx.lineJoin = 'round';
                     drawCtx.stroke();
@@ -1414,7 +1986,7 @@
                 height: 720
             });
         } catch (setupErr) {
-            console.error('MediaPipe init error:', setupErr);
+            console.warn('MediaPipe init error:', setupErr);
             showNotice(
                 '手部追蹤初始化失敗',
                 'MediaPipe Hands 未能啟動，請重新載入本頁；模式按鈕與鍵盤快捷仍可使用。',
@@ -1433,7 +2005,7 @@
                 hideNotice();
             })
             .catch(function (err) {
-                console.error('Camera error:', err);
+                console.warn('Camera error:', err);
                 if (cameraStarted) return;
                 const name = err && err.name ? err.name : '';
                 let detail = '請確認瀏覽器已允許使用相機，然後重新載入本頁。';
