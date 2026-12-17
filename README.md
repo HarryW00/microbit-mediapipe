@@ -1,6 +1,6 @@
 # microbit-mediapipe｜L7 AR 手勢畫畫教材
 
-香港 STEAM 課堂 L7 教材：以 **MediaPipe Hands** 追蹤食指指尖作畫，配合 **micro:bit 藍牙**發送 `draw` / `erase` / `float` 指令切換繪圖模式。
+以 **MediaPipe Hands** 追蹤食指指尖作畫，配合 **micro:bit 藍牙**發送 `draw` / `erase` / `float` 指令切換繪圖模式。
 
 - 🌐 **可玩的 AR 手勢畫畫示範（GitHub Pages）**：<https://harryw00.github.io/microbit-mediapipe/>
 - 💻 **GitHub Repo**：<https://github.com/HarryW00/microbit-mediapipe>
@@ -97,7 +97,7 @@ microbit-mediapipe/
    - `erase` → **Erase（擦除）**：擦除半徑 30px 範圍
    - `float` → **Float（懸浮）**：移動時不在底層畫布留下痕跡
 
-### 3. 冇 micro:bit 都可以玩（Fallback）
+### 3. 沒有 micro:bit 也可以玩（Fallback）
 
 未連接 micro:bit、配對失敗或沒有硬件時，可以用以下兩種方式切換同一套模式：
 
