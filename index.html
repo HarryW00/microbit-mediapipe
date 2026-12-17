@@ -7,11 +7,7 @@
     <meta name="description" content="L7 課堂示範：以 MediaPipe Hands 追蹤食指指尖作畫，配合 micro:bit 藍牙指令 draw / erase / float，亦可用畫面按鈕或鍵盤 D / E / F 切換模式。">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M18 44c8-22 20-22 28 0' stroke='white' stroke-width='6' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='30' r='6' fill='white'/%3E%3C/svg%3E">
 
-    <!-- MediaPipe Hands：沿用原版 L7_drawing.html 的 CDN 引用（零 build） -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <!-- MediaPipe Hands：沿用原版 CDN（零 build），有相機時才動態載入；無相機或 CDN 失敗自動 fallback 至 Pointer Mode -->
 
     <style>
         :root {
@@ -42,6 +38,7 @@
         }
 
         * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
 
         html, body {
             margin: 0;
@@ -119,6 +116,21 @@
         /* AR 模式下隱藏多餘的角落 webcam 預覽 */
         body.ar-mode .preview {
             display: none;
+        }
+
+        /* Pointer Mode（無相機 fallback）：隱藏 webcam／AR UI，畫布接受滑鼠／觸控輸入 */
+        body.pointer-mode .preview,
+        body.pointer-mode .ar-backdrop {
+            display: none;
+        }
+
+        body.pointer-mode #btn-ar {
+            cursor: not-allowed;
+        }
+
+        body.pointer-mode #draw-canvas {
+            touch-action: none;
+            cursor: crosshair;
         }
 
         /* 全螢幕畫布：水平鏡像（照鏡子直覺） */
@@ -1228,6 +1240,7 @@
     const noticeText = document.getElementById('notice-text');
     const noticeRetry = document.getElementById('notice-retry');
     const noticeClose = document.getElementById('notice-close');
+    const previewEl = document.querySelector('.preview');
 
     // 由 :root CSS custom properties 讀取 palette（Canvas 與 UI 使用同一組顏色）
     const rootStyles = getComputedStyle(document.documentElement);
@@ -1271,6 +1284,7 @@
             btn.classList.toggle('active', active);
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
+        if (pointerMode) renderPointerCursor();
     }
 
     function applyBrushWidth(width) {
@@ -1282,6 +1296,7 @@
             btn.classList.toggle('active', active);
             btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         });
+        if (pointerMode) renderPointerCursor();
     }
 
     swatchButtons.forEach(function (btn) {
@@ -1315,6 +1330,10 @@
     let brushWidth = initialBrushWidth;    // 目前選中的筆觸粗細（px）
     let hasInk = false;        // #draw-canvas 是否已有內容（clear guard）
     let eraseTouched = false;  // 自上次檢查以來是否執行過擦除
+    let pointerMode = false;   // 無相機 fallback：滑鼠／觸控／觸控筆畫畫模式
+    let activePointerId = null;
+    let pointerDown = false;
+    let lastPointerPoint = null;
     const undoStack = [];      // 輕量 canvas snapshot stack
 
     // =========================================================================
@@ -1336,6 +1355,52 @@
 
     function hideNotice() {
         noticeEl.classList.add('hidden');
+    }
+
+    function stopElementStream(el) {
+        if (!el) return;
+        try {
+            const stream = el.srcObject;
+            if (stream && typeof stream.getTracks === 'function') {
+                stream.getTracks().forEach(function (track) {
+                    try { track.stop(); } catch (err) {}
+                });
+            }
+            el.srcObject = null;
+        } catch (err) {}
+    }
+
+    // 相機不可用（或 MediaPipe 無法載入／初始化）時的 Pointer Mode fallback
+    function enterPointerMode(reason) {
+        if (pointerMode) return;
+        pointerMode = true;
+        document.body.classList.add('pointer-mode');
+        if (arMode) setArMode(false);
+        arMode = false;
+        document.body.classList.remove('ar-mode');
+        if (btnAr) {
+            btnAr.disabled = true;
+            btnAr.setAttribute('aria-disabled', 'true');
+            btnAr.setAttribute('aria-pressed', 'false');
+            btnAr.classList.remove('is-on');
+            btnAr.title = '無相機，AR 鏡頭不可用';
+        }
+        if (previewEl) {
+            previewEl.hidden = true;
+            previewEl.setAttribute('aria-hidden', 'true');
+        }
+        stopElementStream(videoElement);
+        stopElementStream(arVideoElement);
+        uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+        lastPointerPoint = null;
+        resetDrawingState();
+        hideLoading();
+        showNotice(
+            '未偵測到可用相機',
+            '已切換至滑鼠／觸控畫畫模式；micro:bit 藍牙控制仍可使用。',
+            'info'
+        );
+        console.log('[pointer-mode] ' + (reason || 'camera-unavailable'));
     }
 
     noticeClose.addEventListener('click', hideNotice);
@@ -1360,6 +1425,7 @@
 
         uiCanvas.width = window.innerWidth;
         uiCanvas.height = window.innerHeight;
+        lastPointerPoint = null;
     }
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
@@ -1427,6 +1493,7 @@
         }
         resetDrawingState();
         updateUndoButton();
+        if (pointerMode) renderPointerCursor();
     }
 
     function clearCanvas() {
@@ -1450,6 +1517,7 @@
         hasInk = false;
         eraseTouched = false;
         resetDrawingState();
+        if (pointerMode) renderPointerCursor();
     }
 
     // =========================================================================
@@ -1547,6 +1615,7 @@
         if (source === 'bluetooth') {
             console.log('[micro:bit] 切換模式：' + mode);
         }
+        if (pointerMode) renderPointerCursor();
     }
 
     modeButtons.forEach(function (btn) {
@@ -1559,7 +1628,7 @@
     // AR Mirror Mode toggle（按鈕 + V 鍵）
     // =========================================================================
     function syncArVideoStream() {
-        if (!arVideoElement) return;
+        if (!arVideoElement || pointerMode) return;
         const stream = videoElement.srcObject;
         if (stream && arVideoElement.srcObject !== stream) {
             arVideoElement.srcObject = stream;
@@ -1571,6 +1640,13 @@
     }
 
     function setArMode(enabled) {
+        if (enabled && pointerMode) {
+            arMode = false;
+            document.body.classList.remove('ar-mode');
+            btnAr.setAttribute('aria-pressed', 'false');
+            btnAr.classList.remove('is-on');
+            return;
+        }
         arMode = !!enabled;
         document.body.classList.toggle('ar-mode', arMode);
         btnAr.setAttribute('aria-pressed', arMode ? 'true' : 'false');
@@ -1935,6 +2011,7 @@
     }
 
     function onResults(results) {
+        if (pointerMode) return;
         // 首個成功 MediaPipe frame：隱藏 cold-start loading
         if (!hasFirstFrame) {
             hasFirstFrame = true;
@@ -2040,28 +2117,282 @@
     }
 
     // =========================================================================
-    // 啟動鏡頭與 MediaPipe Hands（含友善錯誤處理）
+    // Pointer Mode：滑鼠／觸控／觸控筆畫畫 fallback
     // =========================================================================
+    function renderPointerCursor() {
+        if (!pointerMode) return;
+        uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+        if (!lastPointerPoint) return;
+        drawFingertip(lastPointerPoint.x, lastPointerPoint.y);
+    }
+
+    function pointerToCanvasPoint(event) {
+        const rect = drawCanvas.getBoundingClientRect();
+        if (!rect.width || !rect.height) return { x: 0, y: 0 };
+        const normX = (event.clientX - rect.left) / rect.width;
+        const normY = (event.clientY - rect.top) / rect.height;
+        return {
+            // #draw-canvas 以 CSS scaleX(-1) 鏡像，內部 x 需左右反轉
+            x: (1 - normX) * drawCanvas.width,
+            y: normY * drawCanvas.height
+        };
+    }
+
+    function beginPointerStroke() {
+        if (!strokeActive && currentMode === 'erase' && eraseTouched) {
+            hasInk = canvasHasInk();
+            eraseTouched = false;
+        }
+        if (currentMode === 'draw' || (currentMode === 'erase' && hasInk)) {
+            if (!strokeActive) {
+                pushUndoSnapshot();
+                strokeActive = true;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function drawPointerDot(point) {
+        if (!beginPointerStroke()) return;
+        drawCtx.save();
+        drawCtx.globalCompositeOperation = 'source-over';
+        drawCtx.beginPath();
+        drawCtx.arc(point.x, point.y, Math.max(0.5, brushWidth / 2), 0, Math.PI * 2);
+        drawCtx.fillStyle = inkColor;
+        drawCtx.fill();
+        drawCtx.restore();
+        hasInk = true;
+        eraseTouched = false;
+        lastDrawPoint = { x: point.x, y: point.y };
+    }
+
+    function erasePointerAt(point) {
+        if (!beginPointerStroke()) {
+            lastDrawPoint = { x: point.x, y: point.y };
+            return;
+        }
+        drawCtx.save();
+        drawCtx.globalCompositeOperation = 'destination-out';
+        drawCtx.beginPath();
+        drawCtx.arc(point.x, point.y, 30, 0, Math.PI * 2);
+        drawCtx.fill();
+        drawCtx.restore();
+        eraseTouched = true;
+        lastDrawPoint = { x: point.x, y: point.y };
+    }
+
+    function handlePointerDown(event) {
+        if (!pointerMode) return;
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        if (activePointerId !== null) return;
+        event.preventDefault();
+        activePointerId = event.pointerId;
+        pointerDown = true;
+        resetDrawingState();
+        const point = pointerToCanvasPoint(event);
+        lastPointerPoint = point;
+        try { drawCanvas.setPointerCapture(event.pointerId); } catch (err) {}
+        if (currentMode === 'draw') {
+            drawPointerDot(point);
+        } else if (currentMode === 'erase') {
+            erasePointerAt(point);
+        }
+        renderPointerCursor();
+    }
+
+    function handlePointerMove(event) {
+        if (!pointerMode) return;
+        const point = pointerToCanvasPoint(event);
+        lastPointerPoint = point;
+        if (!pointerDown || event.pointerId !== activePointerId) {
+            renderPointerCursor();
+            return;
+        }
+        event.preventDefault();
+        if (currentMode === 'draw') {
+            if (!beginPointerStroke()) return;
+            if (lastDrawPoint) {
+                drawCtx.save();
+                drawCtx.globalCompositeOperation = 'source-over';
+                drawCtx.beginPath();
+                drawCtx.moveTo(lastDrawPoint.x, lastDrawPoint.y);
+                drawCtx.lineTo(point.x, point.y);
+                drawCtx.strokeStyle = inkColor;
+                drawCtx.lineWidth = brushWidth;
+                drawCtx.lineCap = 'round';
+                drawCtx.lineJoin = 'round';
+                drawCtx.stroke();
+                drawCtx.restore();
+                hasInk = true;
+                eraseTouched = false;
+            } else {
+                drawPointerDot(point);
+            }
+            lastDrawPoint = { x: point.x, y: point.y };
+        } else if (currentMode === 'erase') {
+            erasePointerAt(point);
+        } else {
+            // float：只移動 cursor，不在畫布留痕
+            strokeActive = false;
+        }
+        renderPointerCursor();
+    }
+
+    function endPointerStroke(event, cancelled) {
+        if (!pointerMode || activePointerId === null) return;
+        if (event && event.pointerId !== undefined && event.pointerId !== activePointerId) return;
+        const id = activePointerId;
+        activePointerId = null;
+        pointerDown = false;
+        try {
+            if (drawCanvas.hasPointerCapture && drawCanvas.hasPointerCapture(id)) {
+                drawCanvas.releasePointerCapture(id);
+            }
+        } catch (err) {}
+        resetDrawingState();
+        const isTouch = event && event.pointerType && event.pointerType !== 'mouse' && event.pointerType !== 'pen';
+        if (cancelled || isTouch || !event) {
+            lastPointerPoint = null;
+        }
+        renderPointerCursor();
+    }
+
+    function handlePointerCancel(event) {
+        endPointerStroke(event, true);
+    }
+
+    function handlePointerLeave() {
+        if (!pointerMode || pointerDown) return;
+        lastPointerPoint = null;
+        renderPointerCursor();
+    }
+
+    if (drawCanvas) {
+        drawCanvas.addEventListener('pointerdown', handlePointerDown, { passive: false });
+        drawCanvas.addEventListener('pointermove', handlePointerMove, { passive: false });
+        drawCanvas.addEventListener('pointerup', function (event) { endPointerStroke(event, false); });
+        drawCanvas.addEventListener('pointercancel', handlePointerCancel);
+        drawCanvas.addEventListener('lostpointercapture', function (event) { endPointerStroke(event, false); });
+        drawCanvas.addEventListener('pointerleave', handlePointerLeave);
+    }
+
+    window.addEventListener('blur', function () {
+        if (pointerDown) endPointerStroke(null, true);
+    });
+
+    // =========================================================================
+    // 啟動鏡頭與 MediaPipe Hands（含友善錯誤處理與 Pointer Mode fallback）
+    // =========================================================================
+    const MEDIAPIPE_SCRIPTS = [
+        'https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js',
+        'https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js',
+        'https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js',
+        'https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js'
+    ];
+    const MEDIAPIPE_LOAD_TIMEOUT = 2500;
+    let mediaPipeLoadPromise = null;
+
+    function mediaPipeReady() {
+        return typeof Hands !== 'undefined' && typeof Camera !== 'undefined' &&
+            typeof drawConnectors !== 'undefined' && typeof drawLandmarks !== 'undefined' &&
+            typeof HAND_CONNECTIONS !== 'undefined';
+    }
+
+    // 有相機時才動態載入 MediaPipe CDN；無相機／CDN 失敗不阻塞 Pointer Mode
+    function ensureMediaPipeLoaded() {
+        if (mediaPipeReady()) return Promise.resolve(true);
+        if (mediaPipeLoadPromise) return mediaPipeLoadPromise;
+        mediaPipeLoadPromise = new Promise(function (resolve) {
+            let settled = 0;
+            let finished = false;
+            const finish = function (ok) {
+                if (finished) return;
+                finished = true;
+                resolve(ok);
+            };
+            const timer = setTimeout(function () {
+                finish(mediaPipeReady());
+            }, MEDIAPIPE_LOAD_TIMEOUT);
+            MEDIAPIPE_SCRIPTS.forEach(function (url) {
+                const script = document.createElement('script');
+                script.src = url;
+                script.crossOrigin = 'anonymous';
+                script.async = true;
+                script.onload = function () {
+                    settled += 1;
+                    if (mediaPipeReady()) {
+                        clearTimeout(timer);
+                        finish(true);
+                    } else if (settled === MEDIAPIPE_SCRIPTS.length) {
+                        clearTimeout(timer);
+                        finish(mediaPipeReady());
+                    }
+                };
+                script.onerror = function () {
+                    settled += 1;
+                    if (settled === MEDIAPIPE_SCRIPTS.length) {
+                        clearTimeout(timer);
+                        finish(mediaPipeReady());
+                    }
+                };
+                document.head.appendChild(script);
+            });
+        });
+        return mediaPipeLoadPromise;
+    }
+
     function startTracking() {
-        if (typeof Hands === 'undefined' || typeof Camera === 'undefined' ||
-            typeof drawConnectors === 'undefined' || typeof drawLandmarks === 'undefined' ||
-            typeof HAND_CONNECTIONS === 'undefined') {
-            showNotice(
-                '手部追蹤模型載入失敗',
-                '未能從 CDN 載入 MediaPipe 模組，請檢查網絡連線後重新載入。模式按鈕與藍牙面板仍可使用。',
-                'error',
-                { retry: true }
-            );
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            enterPointerMode('media-devices-unavailable');
             return;
         }
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            showNotice(
-                '無法開啟相機',
-                '此瀏覽器或環境不支援相機存取（需要 HTTPS 或 localhost）。請改用電腦版 Chrome / Edge 開啟本頁。',
-                'error',
-                { retry: true }
-            );
+        if (mediaPipeReady()) {
+            beginCameraTracking();
+            return;
+        }
+
+        // 先在未載入 MediaPipe 前快速探測 real camera，無相機時即時進入 Pointer Mode
+        try {
+            navigator.mediaDevices.getUserMedia({ video: true }).then(function (stream) {
+                if (stream && typeof stream.getTracks === 'function') {
+                    stream.getTracks().forEach(function (track) {
+                        try { track.stop(); } catch (err) {}
+                    });
+                }
+                // 給瀏覽器少許時間釋放探測用相機，再交由 MediaPipe Camera 重新取得
+                setTimeout(beginCameraTracking, 100);
+            }).catch(function (err) {
+                console.warn('Camera unavailable, switching to pointer mode:', err);
+                enterPointerMode('camera-unavailable');
+            });
+        } catch (probeErr) {
+            console.warn('Camera unavailable, switching to pointer mode:', probeErr);
+            enterPointerMode('camera-unavailable');
+        }
+    }
+
+    function beginCameraTracking() {
+        if (pointerMode) return;
+        ensureMediaPipeLoaded().then(function (ready) {
+            if (pointerMode) return;
+            if (!ready) {
+                enterPointerMode('mediapipe-unavailable');
+                return;
+            }
+            startCameraTracking();
+        }).catch(function (err) {
+            console.warn('MediaPipe load error:', err);
+            enterPointerMode('mediapipe-load-error');
+        });
+    }
+
+    function startCameraTracking() {
+        if (typeof Hands === 'undefined' || typeof Camera === 'undefined' ||
+            typeof drawConnectors === 'undefined' || typeof drawLandmarks === 'undefined' ||
+            typeof HAND_CONNECTIONS === 'undefined') {
+            enterPointerMode('mediapipe-unavailable');
             return;
         }
 
@@ -2097,12 +2428,7 @@
             });
         } catch (setupErr) {
             console.warn('MediaPipe init error:', setupErr);
-            showNotice(
-                '手部追蹤初始化失敗',
-                'MediaPipe Hands 未能啟動，請重新載入本頁；模式按鈕與鍵盤快捷仍可使用。',
-                'error',
-                { retry: true }
-            );
+            enterPointerMode('mediapipe-init-error');
             return;
         }
 
@@ -2111,24 +2437,17 @@
             .then(function () { return camera.start(); })
             .then(function () {
                 cameraStarted = true;
+                if (pointerMode) {
+                    stopElementStream(videoElement);
+                    return;
+                }
                 syncArVideoStream();
                 hideNotice();
             })
             .catch(function (err) {
                 console.warn('Camera error:', err);
                 if (cameraStarted) return;
-                const name = err && err.name ? err.name : '';
-                let detail = '請確認瀏覽器已允許使用相機，然後重新載入本頁。';
-                if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-                    detail = '相機權限被拒。請點擊網址列左側的相機圖示 → 允許，然後重新載入本頁。';
-                } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-                    detail = '找不到相機裝置，請確認電腦已接上或啟用 webcam，然後重新載入本頁。';
-                } else if (name === 'NotReadableError') {
-                    detail = '相機正被其他程式使用中（例如 Zoom / Teams），請關閉後重新載入本頁。';
-                } else if (err && err.message) {
-                    detail = '相機錯誤：' + err.message + '。請允許相機權限後重新載入本頁。';
-                }
-                showNotice('無法開啟相機', detail, 'error', { retry: true });
+                enterPointerMode('camera-error');
             });
     }
 
