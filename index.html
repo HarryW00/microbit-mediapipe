@@ -1315,7 +1315,6 @@
     let brushWidth = initialBrushWidth;    // 目前選中的筆觸粗細（px）
     let hasInk = false;        // #draw-canvas 是否已有內容（clear guard）
     let eraseTouched = false;  // 自上次檢查以來是否執行過擦除
-    let lastEraseInkCheck = 0; // 擦除期間每 150ms 才做一次 pixel 完整性檢查
     const undoStack = [];      // 輕量 canvas snapshot stack
 
     // =========================================================================
@@ -1989,7 +1988,11 @@
             drawFingertip(currentX, currentY);
 
             // 4. 每一筆（stroke / erase）開始前捕捉 undo snapshot
-            if (currentMode === 'draw' || currentMode === 'erase') {
+            if (!strokeActive && currentMode === 'erase' && eraseTouched) {
+                hasInk = canvasHasInk();
+                eraseTouched = false;
+            }
+            if (currentMode === 'draw' || (currentMode === 'erase' && hasInk)) {
                 if (!strokeActive) {
                     pushUndoSnapshot();
                     strokeActive = true;
@@ -2014,18 +2017,15 @@
                     eraseTouched = false;
                 }
             } else if (currentMode === 'erase') {
-                drawCtx.save();
-                // destination-out 將已畫區域變成透明，達到橡皮擦效果
-                drawCtx.globalCompositeOperation = 'destination-out';
-                drawCtx.beginPath();
-                drawCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
-                drawCtx.fill();
-                drawCtx.restore();
-                eraseTouched = true;
-                const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
-                if (hasInk && now - lastEraseInkCheck >= 150) {
-                    lastEraseInkCheck = now;
-                    hasInk = canvasHasInk();
+                if (hasInk) {
+                    drawCtx.save();
+                    // destination-out 將已畫區域變成透明，達到橡皮擦效果
+                    drawCtx.globalCompositeOperation = 'destination-out';
+                    drawCtx.beginPath();
+                    drawCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
+                    drawCtx.fill();
+                    drawCtx.restore();
+                    eraseTouched = true;
                 }
             } else {
                 // float：不對底層畫布做任何事
