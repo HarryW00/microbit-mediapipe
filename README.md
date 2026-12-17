@@ -32,6 +32,11 @@ microbit-mediapipe/
 ├── index.html                          # AR 手勢畫畫示範（GitHub Pages 首頁，零 build 單一檔案）
 ├── README.md                           # 本說明文件
 ├── .nojekyll                           # 告訴 GitHub Pages 不經 Jekyll 處理，中文／括號檔名原樣提供
+├── microbit/                           # 新 micro:bit 體感 tilt 控制器（MakeCode 專案＋已編譯 .hex）
+│   ├── main.ts                         # MakeCode 原始程式碼（tilt / Button A/B / Shake）
+│   ├── pxt.json                        # MakeCode / PXT 專案描述
+│   ├── README.md                       # 操作、protocol 與燒錄說明
+│   └── microbit-tilt-controller.hex    # 已編譯韌體（可直接拖到 MICROBIT USB 磁碟）
 └── share/                              # 原始 L7 課堂教材（原封不動，供下載使用）
     ├── L7_drawing.html                 # 主專案：AR 手勢畫畫（藍牙版）
     ├── L7_drawing(Serial).html         # 主專案：AR 手勢畫畫（藍牙 + USB Serial 版）
@@ -76,16 +81,46 @@ microbit-mediapipe/
 
 ---
 
+## 🕹️ 新 micro:bit 體感 tilt 控制器（可選，無 webcam 啱用）
+
+想用 micro:bit 的加速度計（左右／前後傾斜）直接控制畫布游標，可以用 `microbit/` 內的新 MakeCode 專案與已編譯 `.hex`：
+
+- 韌體檔：`microbit/microbit-tilt-controller.hex`
+- 原始碼：`microbit/main.ts`、`microbit/pxt.json`
+- 詳細操作／protocol：`microbit/README.md`
+- 下載連結：<https://github.com/HarryW00/microbit-mediapipe/raw/main/microbit/microbit-tilt-controller.hex>
+
+### 操作方式
+
+1. 把 `microbit/microbit-tilt-controller.hex` 拖到 `MICROBIT` USB 磁碟燒錄。
+2. 在網頁按「連接 micro:bit（藍牙）」；即使沒有 webcam，頁面會自動進入 **Pointer Mode（滑鼠／觸控畫畫）**，tilt 游標仍可使用。
+3. 把 micro:bit 平放作基準：**左右傾斜 = X 軸**、**前後傾斜 = Y 軸**，傾斜越大游標移動越快；停手／回平即停。
+4. 按鈕操作：
+   - **Button A**：循環切換模式 `float → draw → erase → float`（LED icon 提示）
+   - **Button B**：Undo（復原上一筆）
+   - **Shake**：Clear（清空畫布，有防誤觸冷卻）
+   - **Touch logo**：顯示裝置名稱
+5. 初始模式為 `float`，連接後按一下 Button A 切到 `draw` 即可用 tilt 畫畫。
+
+### BLE UART Protocol（新 firmware）
+
+新 firmware 以 newline-delimited 字串傳送：`move <x> <y>\n`（x, y 為 -100..100）、`draw\n`、`erase\n`、`float\n`、`undo\n`、`clear\n`。網頁 `index.html` 的 parser 會同時處理 chunk 拆包／黏包，並保留舊 firmware 無換行、連續 `draw` / `erase` / `float` 的解析，所以原本 `share/L7_mediapipe-pen-controller(bluetooth).hex` 仍可照舊使用。
+
+> 備註：tilt 虛擬游標只在無相機的 Pointer Mode 啟用，避免與 webcam MediaPipe hand tracking 衝突；有相機時手勢追蹤照常運作，micro:bit 按鈕的 `draw` / `erase` / `float` / `undo` / `clear` 指令仍可使用。
+
+---
+
 ## 🎮 示範網站使用方式
 
 示範網址：<https://harryw00.github.io/microbit-mediapipe/>
 
-### 1. 開啟相機
+### 1. 開啟相機（或沒有相機時的 Pointer Mode）
 
 1. 建議使用 **電腦版 Google Chrome 或 Microsoft Edge**（只有這兩個瀏覽器支援 Web Bluetooth）。
 2. 開啟網址後，瀏覽器會詢問相機權限，請按 **「允許」**。
 3. 畫面會顯示全螢幕鏡像畫布，右上角會顯示縮小的 webcam 原始影像。
 4. 舉起一隻手，MediaPipe 會顯示半透明手部骨架，並以食指指尖的圓點作為畫筆。
+5. 如果沒有 webcam、相機權限被拒或相機無法啟動，頁面會自動切換到 **Pointer Mode**：可用滑鼠／觸控／觸控筆直接畫畫，或配合上面的新 micro:bit tilt firmware 用傾斜控制游標；micro:bit 藍牙控制仍可使用。
 
 ### 2. 連接 micro:bit（藍牙）
 
@@ -121,7 +156,7 @@ microbit-mediapipe/
 - **相機權限**：若不小心按了「封鎖」，請點擊網址列左側的相機圖示 → 允許 → 重新載入頁面。
 - **瀏覽器支援**：Web Bluetooth 僅支援電腦版 Chrome / Edge（Android Chrome 亦支援部分型號）；Firefox、Safari 不支援藍牙，但仍可使用相機與按鈕／鍵盤模式玩手勢畫畫。
 - **硬件實測**：示範網頁沿用原版 `L7_drawing.html` 的 MediaPipe CDN 與 Web Bluetooth UUID 設定（UART Service `6e400001-b5a3-f393-e0a9-e50e24dcca9e`，接收 micro:bit 通知）；首次使用時請在課堂環境實際配對 micro:bit 與測試鏡頭效果。
-- 示範網頁需要網絡連線載入 MediaPipe CDN；如 CDN 無法連線，頁面會顯示友善錯誤提示，不會白屏。
+- 只有使用 webcam 手勢追蹤時，示範網頁才會動態載入 MediaPipe CDN；如 CDN 無法連線或沒有相機，會自動 fallback 至 Pointer Mode（滑鼠／觸控或 micro:bit tilt 游標），不會白屏。
 
 ---
 

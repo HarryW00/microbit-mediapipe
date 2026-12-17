@@ -1334,6 +1334,21 @@
     let activePointerId = null;
     let pointerDown = false;
     let lastPointerPoint = null;
+
+    // micro:bit tilt virtual cursor（BLE UART move x y）
+    const TILT_DEADZONE = 12;         // |tilt| <= 12% 視為 0（deadzone）
+    const TILT_MAX_SPEED = 1200;      // 視覺像素／秒（tilt = ±100 時）
+    const TILT_CURSOR_MARGIN = 32;    // 畫布邊界保留 px
+    const TILT_SMOOTHING_RATE = 20;   // 速度 EMA 平滑速率（1/s）；deadzone 內即時停止
+    let tiltVector = { x: 0, y: 0 };  // BLE 原始 tilt（-100..100）
+    let tiltVelocity = { x: 0, y: 0 };
+    let tiltCursor = { x: 0, y: 0 };  // 視覺座標（left→right / top→bottom）
+    let tiltCursorInitialized = false;
+    let tiltCursorVisible = false;
+    let tiltRafId = null;
+    let tiltLastFrame = 0;
+    let tiltStrokeActive = false;
+    let tiltLastDrawPoint = null;     // #draw-canvas 內部座標
     const undoStack = [];      // 輕量 canvas snapshot stack
 
     // =========================================================================
@@ -1426,6 +1441,8 @@
         uiCanvas.width = window.innerWidth;
         uiCanvas.height = window.innerHeight;
         lastPointerPoint = null;
+        if (tiltCursorInitialized) clampTiltCursor();
+        if (pointerMode) renderPointerCursor();
     }
     window.addEventListener('resize', resizeCanvas);
     resizeCanvas();
@@ -1492,6 +1509,7 @@
             eraseTouched = false;
         }
         resetDrawingState();
+        resetTiltStrokeState();
         updateUndoButton();
         if (pointerMode) renderPointerCursor();
     }
@@ -1517,6 +1535,7 @@
         hasInk = false;
         eraseTouched = false;
         resetDrawingState();
+        resetTiltStrokeState();
         if (pointerMode) renderPointerCursor();
     }
 
@@ -1597,6 +1616,7 @@
         if (previousMode !== mode) {
             // 切換模式時 reset smoothing / 上一筆連線，避免線條跨越畫面
             resetDrawingState();
+            resetTiltStrokeState();
         }
 
         if (modeAnnounce) {
@@ -1873,6 +1893,27 @@
             this.updateStatus('⚠️ 藍牙已斷開連接（可重新連接，或用按鈕 / D E F 切換模式）', 'warn');
         },
 
+        handleCommandLine: function (line) {
+            const command = String(line || '').trim().toLowerCase();
+            if (!command) return;
+            if (command === 'draw' || command === 'erase' || command === 'float') {
+                setMode(command, 'bluetooth');
+                return;
+            }
+            if (command === 'undo') {
+                undo();
+                return;
+            }
+            if (command === 'clear') {
+                clearCanvas();
+                return;
+            }
+            const moveMatch = /^move\s+([-+]?\d+(?:\.\d+)?)\s+([-+]?\d+(?:\.\d+)?)$/.exec(command);
+            if (moveMatch) {
+                handleTiltMove(parseFloat(moveMatch[1]), parseFloat(moveMatch[2]));
+            }
+        },
+
         handleDataReceived: function (event) {
             const value = event.target.value;
             if (!value) return;
@@ -1888,21 +1929,34 @@
                 text = text.toLowerCase();
             }
 
-            // micro:bit 以字串（通常帶換行）送出 draw / erase / float；
-            // 使用緩衝區組合可能被拆分到多個 notification 的片段。
-            this.buffer = (this.buffer + text).slice(-64);
+            // 新 firmware：newline-delimited 指令（move x y / draw / erase / float / undo / clear）。
+            // BLE notification 可能拆包或黏包，先按 newline 逐行處理再保留未完整尾段。
+            const combined = this.buffer + text;
+            if (combined.indexOf('\n') !== -1) {
+                const parts = combined.split('\n');
+                const remainder = parts.pop();
+                for (let i = 0; i < parts.length; i++) {
+                    this.handleCommandLine(parts[i]);
+                }
+                this.buffer = String(remainder || '').slice(-64);
+            } else {
+                this.buffer = combined.slice(-64);
+            }
 
-            const drawIndex = this.buffer.lastIndexOf('draw');
-            const eraseIndex = this.buffer.lastIndexOf('erase');
-            const floatIndex = this.buffer.lastIndexOf('float');
-            const maxIndex = Math.max(drawIndex, eraseIndex, floatIndex);
+            // 舊 firmware 兼容：無 newline、連續重複的 draw / erase / float
+            if (this.buffer) {
+                const drawIndex = this.buffer.lastIndexOf('draw');
+                const eraseIndex = this.buffer.lastIndexOf('erase');
+                const floatIndex = this.buffer.lastIndexOf('float');
+                const maxIndex = Math.max(drawIndex, eraseIndex, floatIndex);
 
-            if (maxIndex >= 0) {
-                let command = 'float';
-                if (maxIndex === drawIndex) command = 'draw';
-                else if (maxIndex === eraseIndex) command = 'erase';
-                this.buffer = '';
-                setMode(command, 'bluetooth');
+                if (maxIndex >= 0) {
+                    let command = 'float';
+                    if (maxIndex === drawIndex) command = 'draw';
+                    else if (maxIndex === eraseIndex) command = 'erase';
+                    this.buffer = '';
+                    setMode(command, 'bluetooth');
+                }
             }
         }
     };
@@ -2122,8 +2176,13 @@
     function renderPointerCursor() {
         if (!pointerMode) return;
         uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
-        if (!lastPointerPoint) return;
-        drawFingertip(lastPointerPoint.x, lastPointerPoint.y);
+        if (lastPointerPoint) {
+            drawFingertip(lastPointerPoint.x, lastPointerPoint.y);
+        }
+        if (tiltCursorVisible && tiltCursorInitialized) {
+            const tiltPoint = tiltToInternalPoint(tiltCursor);
+            drawFingertip(tiltPoint.x, tiltPoint.y);
+        }
     }
 
     function pointerToCanvasPoint(event) {
@@ -2280,6 +2339,184 @@
     window.addEventListener('blur', function () {
         if (pointerDown) endPointerStroke(null, true);
     });
+
+    // =========================================================================
+    // micro:bit tilt virtual cursor（BLE UART move x y）
+    // =========================================================================
+    function tiltToInternalPoint(point) {
+        return {
+            // #draw-canvas / #ui-canvas 以 CSS scaleX(-1) 鏡像：視覺 X → 內部 X
+            x: drawCanvas.width - point.x,
+            y: point.y
+        };
+    }
+
+    function resetTiltStrokeState() {
+        tiltStrokeActive = false;
+        tiltLastDrawPoint = null;
+    }
+
+    function clampTiltCursor() {
+        const margin = Math.min(TILT_CURSOR_MARGIN, drawCanvas.width / 2, drawCanvas.height / 2);
+        const maxX = Math.max(margin, drawCanvas.width - margin);
+        const maxY = Math.max(margin, drawCanvas.height - margin);
+        tiltCursor.x = Math.min(maxX, Math.max(margin, tiltCursor.x));
+        tiltCursor.y = Math.min(maxY, Math.max(margin, tiltCursor.y));
+    }
+
+    function tiltTargetVelocity() {
+        const axis = function (value) {
+            const v = Number(value) || 0;
+            const abs = Math.abs(v);
+            if (abs <= TILT_DEADZONE) return 0;
+            const sign = v < 0 ? -1 : 1;
+            const scaled = Math.min(1, (abs - TILT_DEADZONE) / (100 - TILT_DEADZONE));
+            return sign * scaled * TILT_MAX_SPEED;
+        };
+        return { x: axis(tiltVector.x), y: axis(tiltVector.y) };
+    }
+
+    function beginTiltStroke() {
+        if (!tiltStrokeActive && currentMode === 'erase' && eraseTouched) {
+            hasInk = canvasHasInk();
+            eraseTouched = false;
+        }
+        if (currentMode === 'draw' || (currentMode === 'erase' && hasInk)) {
+            if (!tiltStrokeActive) {
+                pushUndoSnapshot();
+                tiltStrokeActive = true;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    function handleTiltMovement(previousVisual, nextVisual) {
+        const next = tiltToInternalPoint(nextVisual);
+        if (currentMode === 'draw') {
+            if (!beginTiltStroke()) return;
+            const start = tiltLastDrawPoint || tiltToInternalPoint(previousVisual);
+            drawCtx.save();
+            drawCtx.globalCompositeOperation = 'source-over';
+            drawCtx.beginPath();
+            drawCtx.moveTo(start.x, start.y);
+            drawCtx.lineTo(next.x, next.y);
+            drawCtx.strokeStyle = inkColor;
+            drawCtx.lineWidth = brushWidth;
+            drawCtx.lineCap = 'round';
+            drawCtx.lineJoin = 'round';
+            drawCtx.stroke();
+            drawCtx.restore();
+            hasInk = true;
+            eraseTouched = false;
+            tiltLastDrawPoint = next;
+        } else if (currentMode === 'erase') {
+            if (!beginTiltStroke()) {
+                tiltLastDrawPoint = next;
+                return;
+            }
+            const start = tiltLastDrawPoint || next;
+            const distance = Math.hypot(next.x - start.x, next.y - start.y);
+            const steps = Math.max(1, Math.min(12, Math.ceil(distance / 15)));
+            drawCtx.save();
+            drawCtx.globalCompositeOperation = 'destination-out';
+            drawCtx.beginPath();
+            for (let i = 0; i <= steps; i++) {
+                const t = i / steps;
+                const x = start.x + (next.x - start.x) * t;
+                const y = start.y + (next.y - start.y) * t;
+                drawCtx.moveTo(x + 30, y);
+                drawCtx.arc(x, y, 30, 0, Math.PI * 2);
+            }
+            drawCtx.fill();
+            drawCtx.restore();
+            eraseTouched = true;
+            tiltLastDrawPoint = next;
+        } else {
+            // float：只移動 cursor，不在 #draw-canvas 留痕
+            resetTiltStrokeState();
+        }
+    }
+
+    function stepTiltCursor(timestamp) {
+        tiltRafId = null;
+        if (!pointerMode) {
+            tiltVelocity.x = 0;
+            tiltVelocity.y = 0;
+            resetTiltStrokeState();
+            return;
+        }
+        const now = (typeof timestamp === 'number') ? timestamp : performance.now();
+        let dt = (now - tiltLastFrame) / 1000;
+        tiltLastFrame = now;
+        if (!isFinite(dt) || dt <= 0) dt = 1 / 60;
+        if (dt > 0.1) dt = 0.1;
+
+        const target = tiltTargetVelocity();
+        const targetZero = Math.abs(tiltVector.x) <= TILT_DEADZONE && Math.abs(tiltVector.y) <= TILT_DEADZONE;
+        if (targetZero) {
+            // deadzone 內即時收速，停手即停
+            tiltVelocity.x = 0;
+            tiltVelocity.y = 0;
+        } else {
+            const k = 1 - Math.exp(-dt * TILT_SMOOTHING_RATE);
+            tiltVelocity.x += (target.x - tiltVelocity.x) * k;
+            tiltVelocity.y += (target.y - tiltVelocity.y) * k;
+        }
+
+        let speed = Math.hypot(tiltVelocity.x, tiltVelocity.y);
+
+        if (tiltCursorInitialized && speed > 0) {
+            const previous = { x: tiltCursor.x, y: tiltCursor.y };
+            const margin = Math.min(TILT_CURSOR_MARGIN, drawCanvas.width / 2, drawCanvas.height / 2);
+            const maxX = Math.max(margin, drawCanvas.width - margin);
+            const maxY = Math.max(margin, drawCanvas.height - margin);
+            const nextX = Math.min(maxX, Math.max(margin, tiltCursor.x + tiltVelocity.x * dt));
+            const nextY = Math.min(maxY, Math.max(margin, tiltCursor.y + tiltVelocity.y * dt));
+            if (nextX !== previous.x || nextY !== previous.y) {
+                const next = { x: nextX, y: nextY };
+                handleTiltMovement(previous, next);
+                tiltCursor.x = nextX;
+                tiltCursor.y = nextY;
+            }
+        }
+
+        if (targetZero && speed === 0) {
+            resetTiltStrokeState();
+        }
+        if (tiltCursorVisible) renderPointerCursor();
+
+        const targetSpeed = Math.hypot(target.x, target.y);
+        if (tiltCursorInitialized && tiltCursorVisible && (targetSpeed > 0 || speed > 0)) {
+            tiltRafId = requestAnimationFrame(stepTiltCursor);
+        } else {
+            tiltRafId = null;
+            if (targetZero) resetTiltStrokeState();
+        }
+    }
+
+    function startTiltCursorLoop() {
+        if (!pointerMode || tiltRafId !== null) return;
+        tiltLastFrame = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        tiltRafId = requestAnimationFrame(stepTiltCursor);
+    }
+
+    function handleTiltMove(rawX, rawY) {
+        const x = Math.max(-100, Math.min(100, Number(rawX) || 0));
+        const y = Math.max(-100, Math.min(100, Number(rawY) || 0));
+        tiltVector.x = x;
+        tiltVector.y = y;
+        // tilt virtual cursor 僅在 Pointer Mode 啟用，避免與相機 hand tracking 衝突
+        if (!pointerMode) return;
+        if (!tiltCursorInitialized) {
+            tiltCursor.x = drawCanvas.width / 2;
+            tiltCursor.y = drawCanvas.height / 2;
+            tiltCursorInitialized = true;
+        }
+        tiltCursorVisible = true;
+        startTiltCursorLoop();
+        renderPointerCursor();
+    }
 
     // =========================================================================
     // 啟動鏡頭與 MediaPipe Hands（含友善錯誤處理與 Pointer Mode fallback）

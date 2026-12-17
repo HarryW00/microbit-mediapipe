@@ -1,0 +1,17 @@
+{
+  "name": "microbit-tilt-controller",
+  "description": "micro:bit tilt controller for microbit-mediapipe Web Bluetooth drawing demo",
+  "license": "MIT",
+  "dependencies": {
+    "core": "*",
+    "bluetooth": "*",
+    "microphone": "*"
+  },
+  "files": [
+    "main.ts",
+    "README.md"
+  ],
+  "target": "microbit",
+  "version": "1.0.0",
+  "public": false
+}
