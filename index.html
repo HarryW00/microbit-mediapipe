@@ -105,14 +105,15 @@
             opacity: 0;
             visibility: hidden;
             pointer-events: none;
-            filter: brightness(0.55) saturate(0.9) contrast(1.02);
-            transition: opacity 0.2s ease;
+            filter: brightness(0.76) saturate(0.95) contrast(1.02);
+            transition: opacity 0.2s ease, visibility 0s linear 0.2s;
             background: #0b1220;
         }
 
         body.ar-mode .ar-backdrop {
             opacity: 1;
             visibility: visible;
+            transition: opacity 0.2s ease, visibility 0s linear 0s;
         }
 
         /* AR 模式下隱藏多餘的角落 webcam 預覽 */
@@ -287,8 +288,8 @@
 
         .icon-btn {
             flex: none;
-            width: 30px;
-            height: 30px;
+            width: 34px;
+            height: 34px;
             padding: 0;
             display: inline-flex;
             align-items: center;
@@ -388,8 +389,8 @@
         }
 
         .island-links a {
-            width: 30px;
-            height: 30px;
+            width: 34px;
+            height: 34px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -547,8 +548,8 @@
 
         .swatch {
             position: relative;
-            width: 26px;
-            height: 26px;
+            width: 30px;
+            height: 30px;
             padding: 0;
             display: inline-flex;
             align-items: center;
@@ -560,8 +561,8 @@
 
         .swatch::before {
             content: '';
-            width: 18px;
-            height: 18px;
+            width: 16px;
+            height: 16px;
             border-radius: 50%;
             background: var(--swatch, #2563eb);
             box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.3), 0 1px 3px rgba(15, 23, 42, 0.25);
@@ -573,7 +574,7 @@
         .swatch[aria-pressed="true"]::after {
             content: '';
             position: absolute;
-            inset: 0;
+            inset: 2px;
             border-radius: 50%;
             border: 2px solid var(--swatch, #2563eb);
             box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.95);
@@ -631,6 +632,8 @@
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            min-width: 34px;
+            min-height: 34px;
             gap: 5px;
             padding: 7px 9px;
             border-radius: 11px;
@@ -889,8 +892,6 @@
             .mode-btn { padding: 7px 8px; font-size: 0.74rem; gap: 4px; }
             .tool-btn { padding: 6px 8px; font-size: 0.7rem; gap: 4px; }
             .size-btn { padding: 5px 7px; }
-            .swatch { width: 24px; height: 24px; }
-            .swatch::before { width: 16px; height: 16px; }
             .dock .tool-key { display: none; }
         }
 
@@ -937,12 +938,12 @@
             .brand-mark svg { width: 16px; height: 16px; }
             .panel h1 { font-size: 0.9rem; }
             .island-top { gap: 6px; }
-            .island-bar { margin-top: 6px; gap: 4px; }
+            .island-bar { margin-top: 6px; gap: 3px; }
             .bt-pill { padding: 5px 8px; font-size: 0.7rem; gap: 5px; }
             .bt-pill .icon { width: 16px; height: 16px; }
             .bt-led { width: 7px; height: 7px; }
-            .island-links { gap: 3px; }
-            .island-links a, .icon-btn { width: 28px; height: 28px; border-radius: 9px; }
+            .island-links { gap: 2px; }
+            .island-links a, .icon-btn { width: 34px; height: 34px; border-radius: 10px; }
             .island-links .icon, .icon-btn .icon { width: 16px; height: 16px; }
             .island-drawer { margin-top: 6px; padding-top: 6px; gap: 5px; }
             .subtitle { display: none; }
@@ -980,31 +981,32 @@
                 max-width: none;
                 flex-wrap: wrap;
                 justify-content: center;
-                gap: 6px 8px;
-                padding: 8px;
+                gap: 6px 4px;
+                padding: 6px 4px;
                 border-radius: 18px;
             }
             .dock-divider { display: none; }
             .dock-group.modes { order: 1; gap: 3px; }
-            #btn-help { order: 2; width: 30px; height: 30px; }
-            .dock-group.ink { order: 3; gap: 6px; }
+            .dock-group.ink { display: contents; }
+            .size-group { order: 2; }
+            .swatch-group { order: 3; gap: 0; }
             .dock-group.actions { order: 4; gap: 3px; }
+            #btn-help { order: 5; width: 34px; height: 34px; }
 
-            .mode-btn { padding: 6px 8px; font-size: 0.68rem; gap: 4px; }
-            .mode-btn .icon { width: 18px; height: 18px; }
+            .mode-btn { padding: 5px 6px; font-size: 0.6rem; gap: 3px; }
+            .mode-btn .icon { width: 16px; height: 16px; }
             .dock .tool-key { display: none; }
 
-            .swatch-group { gap: 3px; }
-            .swatch { width: 22px; height: 22px; }
-            .swatch::before { width: 15px; height: 15px; }
-            .swatch[aria-pressed="true"]::after { border-width: 2px; }
+            .swatch { width: 30px; height: 30px; }
+            .swatch::before { width: 16px; height: 16px; }
+            .swatch[aria-pressed="true"]::after { inset: 2px; border-width: 2px; }
 
             .size-btn { padding: 5px 6px; font-size: 0.62rem; gap: 3px; }
             .size-btn .dot { width: 5px; height: 5px; }
             .size-btn[data-size="12"] .dot { width: 9px; height: 9px; }
             .size-unit { display: none; }
 
-            .tool-btn { width: 30px; height: 30px; padding: 0; border-radius: 10px; }
+            .tool-btn { width: 34px; height: 34px; padding: 0; border-radius: 10px; }
             .tool-btn .tool-label { display: none; }
             .tool-btn .icon { width: 18px; height: 18px; }
         }
@@ -1107,7 +1109,7 @@
                 <div class="help-row"><span>復原</span><kbd>Z</kbd></div>
                 <div class="help-row"><span>清除畫布</span><kbd>C</kbd></div>
                 <div class="help-row"><span>下載 PNG</span><kbd>S</kbd></div>
-                <div class="help-row"><span>關閉說明</span><kbd>Esc</kbd></div>
+                <div class="help-row"><span>開關說明</span><kbd>? / Esc</kbd></div>
             </div>
         </section>
 
@@ -1311,6 +1313,9 @@
     let arMode = false;        // AR Mirror Mode 是否開啟
     let inkColor = initialInkColor;        // 目前選中的墨色（draw 模式）
     let brushWidth = initialBrushWidth;    // 目前選中的筆觸粗細（px）
+    let hasInk = false;        // #draw-canvas 是否已有內容（clear guard）
+    let eraseTouched = false;  // 自上次檢查以來是否執行過擦除
+    let lastEraseInkCheck = 0; // 擦除期間每 150ms 才做一次 pixel 完整性檢查
     const undoStack = [];      // 輕量 canvas snapshot stack
 
     // =========================================================================
@@ -1374,13 +1379,30 @@
         btnUndo.disabled = undoStack.length === 0;
     }
 
+    function canvasHasInk() {
+        if (drawCanvas.width === 0 || drawCanvas.height === 0) return false;
+        try {
+            const data = drawCtx.getImageData(0, 0, drawCanvas.width, drawCanvas.height).data;
+            for (let i = 3; i < data.length; i += 4) {
+                if (data[i] !== 0) return true;
+            }
+        } catch (err) {
+            return hasInk;
+        }
+        return false;
+    }
+
     function pushUndoSnapshot() {
         if (drawCanvas.width === 0 || drawCanvas.height === 0) return;
         const snapshot = document.createElement('canvas');
         snapshot.width = drawCanvas.width;
         snapshot.height = drawCanvas.height;
         snapshot.getContext('2d').drawImage(drawCanvas, 0, 0);
-        undoStack.push(snapshot);
+        undoStack.push({
+            canvas: snapshot,
+            hasInk: hasInk,
+            eraseTouched: eraseTouched
+        });
         while (undoStack.length > MAX_UNDO_STEPS) {
             undoStack.shift();
         }
@@ -1389,18 +1411,36 @@
 
     function undo() {
         if (undoStack.length === 0) return;
-        const snapshot = undoStack.pop();
+        const entry = undoStack.pop();
+        const snapshot = entry && entry.canvas ? entry.canvas : entry;
         drawCtx.save();
         drawCtx.globalCompositeOperation = 'source-over';
         drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         drawCtx.drawImage(snapshot, 0, 0, drawCanvas.width, drawCanvas.height);
         drawCtx.restore();
         uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+        if (entry && typeof entry.hasInk === 'boolean') {
+            hasInk = entry.hasInk;
+            eraseTouched = !!entry.eraseTouched;
+        } else {
+            hasInk = canvasHasInk();
+            eraseTouched = false;
+        }
         resetDrawingState();
         updateUndoButton();
     }
 
     function clearCanvas() {
+        if (!hasInk) {
+            // 空白畫布 no-op；同時容許外部直接寫入 canvas 的情況
+            hasInk = canvasHasInk();
+            if (!hasInk) return;
+        } else if (eraseTouched) {
+            // 擦除後確認是否仍有殘留墨跡，避免把 blank snapshot 推上 undoStack
+            hasInk = canvasHasInk();
+            eraseTouched = false;
+            if (!hasInk) return;
+        }
         // 清除前先捕捉 snapshot，方便按 Z 復原
         pushUndoSnapshot();
         drawCtx.save();
@@ -1408,6 +1448,8 @@
         drawCtx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
         drawCtx.restore();
         uiCtx.clearRect(0, 0, uiCanvas.width, uiCanvas.height);
+        hasInk = false;
+        eraseTouched = false;
         resetDrawingState();
     }
 
@@ -1441,8 +1483,8 @@
             outCtx.drawImage(videoElement, dx, dy, dw, dh);
             outCtx.restore();
 
-            // 與畫面一致的溫和 dimming，令筆觸突出
-            outCtx.fillStyle = 'rgba(11, 18, 32, 0.32)';
+            // 與畫面一致的溫和 dimming，令深色與亮色墨跡都清晰
+            outCtx.fillStyle = 'rgba(11, 18, 32, 0.16)';
             outCtx.fillRect(0, 0, out.width, out.height);
         } else {
             // Whiteboard Mode：與 Studio Canvas Surface 一致的暖 off-white 背景
@@ -1450,8 +1492,13 @@
             outCtx.fillRect(0, 0, out.width, out.height);
         }
 
-        // 只合成底層畫作，不包含 #ui-canvas 的骨架／指尖 cursor overlay
+        // 只合成底層畫作，不包含 #ui-canvas 的骨架／指尖 cursor overlay；
+        // 畫布在螢幕上是 CSS scaleX(-1) 鏡像，因此匯出時同樣水平鏡像，與所見一致。
+        outCtx.save();
+        outCtx.translate(out.width, 0);
+        outCtx.scale(-1, 1);
         outCtx.drawImage(drawCanvas, 0, 0, out.width, out.height);
+        outCtx.restore();
 
         let dataUrl;
         try {
@@ -1608,6 +1655,11 @@
             return;
         }
 
+        if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
+            if (!event.repeat) setHelpOpen(helpCard.hidden);
+            return;
+        }
+
         if (key === 'd') {
             setMode('draw', 'keyboard');
         } else if (key === 'e') {
@@ -1664,6 +1716,9 @@
             else if (type === 'warn') state = 'warn';
             else if (type === 'error') state = 'error';
             if (panel) panel.setAttribute('data-bt-state', state);
+            if ((type === 'warn' || type === 'error') && panel && panel.classList.contains('collapsed')) {
+                setPanelCollapsed(false);
+            }
         },
 
         connect: async function () {
@@ -1841,6 +1896,45 @@
         uiCtx.restore();
     }
 
+    // =========================================================================
+    // MediaPipe normalized landmarks → canvas cover 對齊座標
+    // （AR video 用 object-fit: cover，非 16:9 viewport 需要 scale + offset）
+    // =========================================================================
+    function createCoverProjection(canvasWidth, canvasHeight, videoWidth, videoHeight) {
+        const vw = videoWidth || 1280;
+        const vh = videoHeight || 720;
+        const scale = Math.max(canvasWidth / vw, canvasHeight / vh);
+        const offsetX = (canvasWidth - vw * scale) / 2;
+        const offsetY = (canvasHeight - vh * scale) / 2;
+        return {
+            canvasWidth: canvasWidth,
+            canvasHeight: canvasHeight,
+            videoWidth: vw,
+            videoHeight: vh,
+            scale: scale,
+            offsetX: offsetX,
+            offsetY: offsetY
+        };
+    }
+
+    function projectLandmarkToPixel(lm, projection) {
+        return {
+            x: lm.x * projection.videoWidth * projection.scale + projection.offsetX,
+            y: lm.y * projection.videoHeight * projection.scale + projection.offsetY
+        };
+    }
+
+    function projectLandmarksToCover(landmarks, projection) {
+        return landmarks.map(function (lm) {
+            const pixel = projectLandmarkToPixel(lm, projection);
+            return {
+                x: pixel.x / projection.canvasWidth,
+                y: pixel.y / projection.canvasHeight,
+                z: lm.z
+            };
+        });
+    }
+
     function onResults(results) {
         // 首個成功 MediaPipe frame：隱藏 cold-start loading
         if (!hasFirstFrame) {
@@ -1853,26 +1947,34 @@
 
         if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
             const landmarks = results.multiHandLandmarks[0];
+            const projection = createCoverProjection(
+                uiCanvas.width,
+                uiCanvas.height,
+                videoElement.videoWidth || 1280,
+                videoElement.videoHeight || 720
+            );
+            const projectedLandmarks = projectLandmarksToCover(landmarks, projection);
 
-            // 1. 低調半透明手部骨架（slate connectors / indigo landmarks）
+            // 1. 低調半透明手部骨架（按 object-fit: cover 對齊 video 座標）
             uiCtx.save();
             uiCtx.globalAlpha = 0.5;
-            drawConnectors(uiCtx, landmarks, HAND_CONNECTIONS, {
+            drawConnectors(uiCtx, projectedLandmarks, HAND_CONNECTIONS, {
                 color: palette.skeletonConnector,
                 lineWidth: 2.5
             });
             uiCtx.globalAlpha = 0.68;
-            drawLandmarks(uiCtx, landmarks, {
+            drawLandmarks(uiCtx, projectedLandmarks, {
                 color: palette.skeletonLandmark,
                 lineWidth: 1,
                 radius: 2
             });
             uiCtx.restore();
 
-            // 2. 食指指尖（第 8 個節點）＋ EMA 平滑
+            // 2. 食指指尖（第 8 個節點）＋ EMA 平滑（pixel 座標已用 cover projection）
             const indexFinger = landmarks[8];
-            const rawX = indexFinger.x * uiCanvas.width;
-            const rawY = indexFinger.y * uiCanvas.height;
+            const rawPoint = projectLandmarkToPixel(indexFinger, projection);
+            const rawX = rawPoint.x;
+            const rawY = rawPoint.y;
 
             if (!smoothedPoint) {
                 smoothedPoint = { x: rawX, y: rawY };
@@ -1908,6 +2010,8 @@
                     drawCtx.lineJoin = 'round';
                     drawCtx.stroke();
                     drawCtx.restore();
+                    hasInk = true;
+                    eraseTouched = false;
                 }
             } else if (currentMode === 'erase') {
                 drawCtx.save();
@@ -1917,6 +2021,12 @@
                 drawCtx.arc(currentX, currentY, 30, 0, Math.PI * 2);
                 drawCtx.fill();
                 drawCtx.restore();
+                eraseTouched = true;
+                const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+                if (hasInk && now - lastEraseInkCheck >= 150) {
+                    lastEraseInkCheck = now;
+                    hasInk = canvasHasInk();
+                }
             } else {
                 // float：不對底層畫布做任何事
                 strokeActive = false;
